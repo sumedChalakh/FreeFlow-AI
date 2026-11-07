@@ -192,6 +192,7 @@ class ProviderUnavailableError(ProviderError):
         *,
         provider_id: str,
         status_code: int = 503,
+        retry_after: float | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(
@@ -199,6 +200,7 @@ class ProviderUnavailableError(ProviderError):
             category=ErrorCategory.UNAVAILABLE,
             provider_id=provider_id,
             status_code=status_code,
+            retry_after=retry_after,
             details=details,
         )
 

@@ -6,8 +6,11 @@ and chat completion across all provider implementations.
 
 import time
 from abc import ABC, abstractmethod
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr, model_validator
+
+from .auth import BearerTokenAuth, HeaderApiKeyAuth, ProviderAuth
 
 
 class ChatMessage(BaseModel):
@@ -116,6 +119,8 @@ class ProviderContext(BaseModel):
     """Runtime execution context provided to an adapter call.
 
     Supplies endpoints and credentials without exposing them in unredacted logs.
+    Supports secret-safe ProviderAuth strategies with backward compatibility
+    for legacy api_key kwargs and accessors.
     """
 
     base_url: str | None = Field(
@@ -124,8 +129,61 @@ class ProviderContext(BaseModel):
     timeout_seconds: float = Field(
         default=30.0, gt=0.0, description="Request timeout ceiling in seconds"
     )
-    api_key: str | None = Field(default=None, description="Secret credential token or key")
+    auth: ProviderAuth | None = Field(
+        default=None,
+        description="Authentication strategy; None indicates default adapter credentials apply",
+    )
     extra_headers: dict[str, str] = Field(default_factory=dict, description="Additional headers")
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout_seconds: float = 30.0,
+        auth: ProviderAuth | None = None,
+        extra_headers: dict[str, str] | None = None,
+        api_key: str | None = None,
+        **data: Any,
+    ) -> None:
+        if api_key is not None and auth is None:
+            auth = BearerTokenAuth(token=SecretStr(api_key))
+        super().__init__(
+            base_url=base_url,
+            timeout_seconds=timeout_seconds,
+            auth=auth,
+            extra_headers=extra_headers if extra_headers is not None else {},
+            **data,
+        )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _convert_legacy_api_key(cls, data: Any) -> Any:
+        """Backward-compatible conversion for legacy api_key parameter."""
+        if isinstance(data, dict):
+            api_key = data.pop("api_key", None)
+            if api_key is not None and "auth" not in data:
+                if isinstance(api_key, str) and api_key:
+                    data["auth"] = BearerTokenAuth(token=SecretStr(api_key))
+                elif isinstance(api_key, ProviderAuth):
+                    data["auth"] = api_key
+        return data
+
+    @property
+    def api_key(self) -> str | None:
+        """Legacy accessor returning plaintext credential if set on supported auth."""
+        if self.auth is None:
+            return None
+        if isinstance(self.auth, BearerTokenAuth):
+            return self.auth.token.get_secret_value()
+        if isinstance(self.auth, HeaderApiKeyAuth):
+            return self.auth.api_key.get_secret_value()
+        return None
+
+    @property
+    def has_credentials(self) -> bool:
+        """Indicates whether valid credentials are configured on this context."""
+        if self.auth is not None:
+            return self.auth.has_credentials
+        return False
 
 
 class ProviderAdapter(ABC):

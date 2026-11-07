@@ -1,8 +1,104 @@
 # Session log
 
-**Last updated:** 2026-11-05T20:25:00+05:30  
+**Last updated:** 2026-11-06T22:56:00+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-11-06T22:56:00+05:30 — Multi-Provider Integration: Step 2: Core Provider Adapter Implementations
+
+- **Start:** 2026-11-06T22:30:00+05:30
+- **End:** 2026-11-06T22:56:00+05:30
+- **Objective:** Implement the five core inference provider adapters only: OpenAI, Groq, Mistral, Anthropic, and Google Gemini, with separate deterministic test modules for each, preserving all 189 baseline tests.
+
+### Actions & Implementation
+1. **Implemented OpenAI Adapter (`backend/providers/openai.py`):**
+   - Subclassed `OpenAICompatibleAdapter`.
+   - Default base URL: `https://api.openai.com/v1`, Bearer token auth, custom `OpenAI-Organization` and `OpenAI-Project` headers.
+   - Capability detection for standard OpenAI models (`gpt-4o`, `gpt-4o-mini`, `o1`, `o3-mini`, `gpt-4-turbo`, `gpt-3.5-turbo`) and curated fallback list.
+2. **Implemented Groq Adapter (`backend/providers/groq.py`):**
+   - Subclassed `OpenAICompatibleAdapter`.
+   - Default base URL: `https://api.groq.com/openai/v1`, Bearer token auth.
+   - Dynamic discovery extraction of `context_window` directly from Groq's API payload.
+   - Groq-specific rate limit error handling parsing `x-ratelimit-reset-requests` headers.
+3. **Implemented Mistral Adapter (`backend/providers/mistral.py`):**
+   - Subclassed `OpenAICompatibleAdapter`.
+   - Default base URL: `https://api.mistral.ai/v1`, Bearer token auth.
+   - Dynamic discovery extraction of `max_context_length` and `capabilities` dictionary (`function_calling`, `vision`).
+4. **Implemented Native Anthropic Adapter (`backend/providers/anthropic.py`):**
+   - Native implementation of `ProviderAdapter` (not OpenAI-compatible).
+   - Default base URL: `https://api.anthropic.com/v1`, `x-api-key` auth header, `anthropic-version: 2023-06-01`.
+   - Messages API wire-format translation: extracts all `system` messages into top-level `system` parameter; filters conversation to alternating `user`/`assistant` messages; enforces default `max_tokens=4096`.
+   - Content block parsing from `content: [{"type": "text", "text": "..."}]`.
+   - Usage normalization: `input_tokens` -> `prompt_tokens`, `output_tokens` -> `completion_tokens`.
+   - Stop reason mapping: `end_turn` -> `stop`, `max_tokens` -> `length`, `tool_use` -> `tool_calls`.
+   - Error taxonomy mapping including Anthropic 529 `overloaded_error` -> `ProviderUnavailableError`.
+5. **Implemented Native Google Gemini Adapter (`backend/providers/gemini.py`):**
+   - Native implementation of `ProviderAdapter` (not OpenAI-compatible).
+   - Default base URL: `https://generativelanguage.googleapis.com/v1beta`, `x-goog-api-key` auth header.
+   - Target URL format: `POST /models/{model_id}:generateContent` (strips `models/` prefix).
+   - Conversation wire format: `contents` with `role: "user" | "model"` and `parts: [{"text": ...}]`.
+   - System instruction translation to `systemInstruction: {"parts": [{"text": ...}]}`.
+   - Finish reason mapping: `STOP` -> `stop`, `MAX_TOKENS` -> `length`, `SAFETY` -> `content_filter`.
+   - `usageMetadata` normalization: `promptTokenCount`, `candidatesTokenCount`, `totalTokenCount`.
+   - Safety error handling: prompt `blockReason` raises `InvalidRequestError`.
+6. **Added 5 Dedicated Provider Test Modules (35 new tests):**
+   - `tests/test_provider_openai.py` (7 tests)
+   - `tests/test_provider_groq.py` (7 tests)
+   - `tests/test_provider_mistral.py` (6 tests)
+   - `tests/test_provider_anthropic.py` (7 tests)
+   - `tests/test_provider_gemini.py` (8 tests)
+7. **Quality Gate Verification:**
+   - Pytest: 224 passed in 10.92s (189 baseline + 35 new tests, 0 failures).
+   - Ruff check: All checks passed!
+   - Ruff format check: 180 files already formatted!
+   - Mypy check: Success: no issues found in 60 source files.
+   - Zero external provider calls made; zero SQLite migrations introduced.
+
+---
+
+## 2026-11-06T22:26:00+05:30 — Multi-Provider Integration: Step 1: Authentication Architecture & OpenAI-Compatible Base
+
+- **Start:** 2026-11-06T22:00:00+05:30
+- **End:** 2026-11-06T22:26:00+05:30
+- **Objective:** Implement Step 1 of the Universal Multi-Provider architecture expansion: extensible, secret-safe authentication foundation (`backend/providers/auth.py`), backward-compatible `ProviderContext` integration (`backend/providers/base.py`), and base `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`).
+
+### Actions & Implementation
+1. **Inspected Existing Contracts:**
+   - Reviewed `backend/providers/base.py`, `backend/providers/ollama.py`, `backend/providers/mock.py`, `backend/providers/registry.py`, `backend/providers/errors.py`.
+   - Verified 167 baseline passing tests.
+2. **Implemented Authentication Architecture (`backend/providers/auth.py`):**
+   - Created `ProviderAuth` base class inheriting from Pydantic `BaseModel` with `apply(request: httpx.Request) -> httpx.Request` async contract.
+   - Implemented `NoAuth`: explicit unauthenticated strategy.
+   - Implemented `MissingAuth`: explicit representation of missing credentials, raising `AuthenticationError` without making network calls.
+   - Implemented `BearerTokenAuth`: standard `Authorization: Bearer <token>` strategy with Pydantic `SecretStr` masking.
+   - Implemented `HeaderApiKeyAuth`: custom header strategy (e.g. `x-api-key`, `api-key`) with `SecretStr` masking.
+3. **Integrated Backward Compatibility in `backend/providers/base.py`:**
+   - Added `auth: ProviderAuth | None = Field(default=None)` to `ProviderContext`.
+   - Preserved `api_key` argument in `ProviderContext.__init__` and added `@model_validator(mode="before")` translating legacy `api_key` kwargs into `BearerTokenAuth(token=SecretStr(api_key))`.
+   - Preserved legacy `ctx.api_key` property returning plaintext credentials for existing callers while masking secrets from `__repr__`, `__str__`, and `model_dump()`.
+   - Preserved distinction between unspecified context authentication (`None`, allowing adapter default key inheritance) and explicit `NoAuth()` (suppressing default credentials).
+4. **Enhanced Normalized Errors (`backend/providers/errors.py`):**
+   - Added optional `retry_after: float | None = None` support to `ProviderUnavailableError`.
+5. **Implemented Base `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`):**
+   - Template-method architecture implementing `ProviderAdapter`.
+   - Configurable paths (`chat_path`, `models_path`), default headers, custom transport timeouts.
+   - Honest token usage normalization: omitted token counts remain `None`, total is computed only if prompt/completion are known, never fabricated as 0.
+   - Error normalization: maps 401 (`AuthenticationError`), 403 (`PermissionError`), 404 (`ModelNotFoundError`), 429 (`RateLimitError` with `Retry-After`), 400 context length (`ContextLengthError`), and 5xx (`ProviderUnavailableError`).
+   - Transport error normalization: `httpx.TimeoutException` -> `ProviderTimeoutError`, `httpx.ConnectError` -> `ProviderUnavailableError`.
+   - Subclass extension hooks (`_build_chat_payload`, `_parse_chat_response`, `_parse_models_response`, `_detect_model_capabilities`).
+   - Explicit HTTP client lifecycle management: injected clients are preserved by default (`owns_http_client=False`), and only closed on `aclose()` if explicitly owned.
+6. **Added Comprehensive Unit & Contract Tests:**
+   - Created `tests/test_provider_auth.py` (11 tests).
+   - Created `tests/test_openai_compatible_base.py` (11 tests).
+   - Configured tests to use `@pytest.mark.anyio`.
+7. **Verification & Quality Assurance:**
+   - Ran full test suite: 189 tests collected, 189 passed in 4.50s.
+   - Ran `uv run ruff check .`: Clean (All checks passed!).
+   - Ran `uv run ruff format --check .`: Clean (170 files already formatted).
+   - Ran `uv run mypy .`: Clean (Success: no issues found in 50 source files).
+   - Confirmed zero external network calls; zero SQLite migrations.
 
 ---
 

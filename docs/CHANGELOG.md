@@ -1,8 +1,52 @@
 # Changelog
 
-**Last updated:** 2026-11-05T20:25:00+05:30  
+**Last updated:** 2026-11-06T22:56:00+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-11-06T22:56:00+05:30 — Multi-Provider Integration: Step 2: Core Provider Adapter Implementations
+
+**Summary:** Implemented the five core inference provider adapters: OpenAI, Groq, Mistral, Anthropic, and Google Gemini. OpenAI, Groq, and Mistral inherit from `OpenAICompatibleAdapter` with provider-specific endpoints, model capability detections, error normalizations, and curated fallbacks. Anthropic and Google Gemini are built as native `ProviderAdapter` implementations, accurately handling proprietary wire formats: Anthropic Messages API (`/messages`, `x-api-key`, `anthropic-version`, top-level `system` extraction, required `max_tokens`, `input_tokens`/`output_tokens`, `stop_reason` mapping, 529 `overloaded_error`) and Google Gemini (`/models/{model}:generateContent`, `x-goog-api-key`, `systemInstruction`, `user`/`model` roles, `finishReason` mapping, `usageMetadata` normalization, and safety `blockReason` exception handling). Added 35 new unit and wire-format tests across 5 dedicated test modules (`test_provider_openai.py`, `test_provider_groq.py`, `test_provider_mistral.py`, `test_provider_anthropic.py`, `test_provider_gemini.py`). All 224 automated tests pass deterministically; Ruff check, Ruff format, and Mypy are completely clean across 60 source files. Zero external provider calls made; zero SQLite migrations introduced.
+
+**Changed areas / files:**
+- Created `backend/providers/openai.py`: `OpenAIAdapter` with Bearer auth, org/project headers, capability detection, and curated models.
+- Created `backend/providers/groq.py`: `GroqAdapter` with dynamic `context_window` parsing and `x-ratelimit-reset-requests` rate limit header parsing.
+- Created `backend/providers/mistral.py`: `MistralAdapter` with dynamic `max_context_length` parsing and `capabilities` dict parsing.
+- Created `backend/providers/anthropic.py`: Native `AnthropicAdapter` targeting Messages API with system extraction, usage normalization, and error classification.
+- Created `backend/providers/gemini.py`: Native `GeminiAdapter` targeting generateContent API with systemInstruction, role translation, usageMetadata normalization, and safety policy error handling.
+- Modified `backend/providers/__init__.py`: Exported all five new adapters.
+- Created `tests/test_provider_openai.py`: 7 tests covering auth, project/org headers, discovery, chat, errors, and client lifecycle.
+- Created `tests/test_provider_groq.py`: 7 tests covering auth, discovery, context_window, rate limits, errors, and client lifecycle.
+- Created `tests/test_provider_mistral.py`: 6 tests covering auth, discovery, capabilities, chat, errors, and client lifecycle.
+- Created `tests/test_provider_anthropic.py`: 7 tests covering x-api-key, system extraction, Messages wire format, usage, 529 overload, and client lifecycle.
+- Created `tests/test_provider_gemini.py`: 8 tests covering x-goog-api-key, model normalization, systemInstruction, role mapping, usageMetadata, safety blocks, errors, and client lifecycle.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** None at this step; internal adapter contracts ready for provider factory and dynamic registration in subsequent steps.
+
+**Technical impact:** Fully verified core adapters for the 5 major commercial AI providers, supporting both OpenAI-compatible and native proprietary wire protocols.
+
+---
+
+## 2026-11-06T22:25:00+05:30 — Multi-Provider Integration: Step 1: Authentication Architecture & OpenAI-Compatible Base
+
+**Summary:** Implemented Step 1 of the Universal Multi-Provider architecture expansion. Built extensible, secret-safe provider authentication strategies (`NoAuth`, `MissingAuth`, `BearerTokenAuth`, `HeaderApiKeyAuth`) with an asynchronous request-oriented interface (`apply(request)`). Integrated backward-compatible credential handling in `ProviderContext` preserving legacy `api_key` constructor argument and accessor properties while distinguishing unspecified context authentication (`None`) from explicit unauthenticated requests (`NoAuth`). Built reusable template-method `OpenAICompatibleAdapter` with configurable paths, default headers, honest token usage handling, structured error mapping, transport exception normalization, subclass hook extension points, and explicit HTTP client lifecycle ownership. Added 22 new unit and contract tests across `tests/test_provider_auth.py` and `tests/test_openai_compatible_base.py`. Zero external provider network calls were made; zero SQLite migrations were introduced. All 189 tests pass deterministically; Ruff check, Ruff format, and Mypy are completely clean across 50 source files.
+
+**Changed areas / files:**
+- Created `backend/providers/auth.py`: `ProviderAuth` base class, `NoAuth`, `MissingAuth`, `BearerTokenAuth`, and `HeaderApiKeyAuth` utilizing Pydantic `SecretStr`.
+- Modified `backend/providers/base.py`: Integrated `auth: ProviderAuth | None` field with secret masking, `@model_validator(mode="before")` legacy parameter translation, `api_key` backward-compatible accessor property, and `has_credentials` status property.
+- Modified `backend/providers/errors.py`: Added optional `retry_after: float | None = None` support to `ProviderUnavailableError`.
+- Created `backend/providers/openai_compatible.py`: Reusable `OpenAICompatibleAdapter` with model discovery parsing, non-streaming chat completions, honest token usage handling, robust error normalization, and client ownership lifecycle.
+- Modified `backend/providers/__init__.py`: Exported new auth strategies and `OpenAICompatibleAdapter`.
+- Created `tests/test_provider_auth.py`: 11 unit tests covering auth headers, secret redaction, missing auth detection, legacy compatibility, and Pydantic serialization masking.
+- Created `tests/test_openai_compatible_base.py`: 11 unit and contract tests covering model discovery, payload construction, honest usage normalization, context overrides, explicit NoAuth suppression, error mapping, subclass hooks, and client lifecycle ownership.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** None at this step; internal provider infrastructure and adapter contracts ready for individual provider implementations.
+
+**Technical impact:** Established reusable, secure foundation for all OpenAI-compatible providers (OpenAI, Groq, Mistral, OpenRouter, Together, DeepSeek, vLLM, etc.) with verified backward compatibility for all existing Ollama and Mock adapter contracts.
 
 ---
 

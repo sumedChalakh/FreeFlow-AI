@@ -1,6 +1,6 @@
 # File map
 
-**Last updated:** 2026-11-05T19:55:00+05:30  
+**Last updated:** 2026-11-06T22:54:00+05:30  
 **Status:** Inventory of repository with backend skeleton, provider adapters, Model Catalog, Routing Engine, OpenAI API, SQLite persistence, authenticated management API, Web Dashboard, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
@@ -52,10 +52,17 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `backend/routing/resolver.py` | Colon-safe model resolution and candidate selection | Routing |
 | `backend/routing/engine.py` | RoutingEngine orchestrator and bounded failover | Routing |
 | `backend/providers/__init__.py` | Provider abstraction package exports | Architecture, providers |
-| `backend/providers/base.py` | Provider adapter protocol, request/response models, capabilities | Providers |
+| `backend/providers/anthropic.py` | Native Anthropic Claude Messages API adapter | Providers |
+| `backend/providers/auth.py` | Extensible secret-safe ProviderAuth strategies (NoAuth, MissingAuth, BearerTokenAuth, HeaderApiKeyAuth) | Providers, security |
+| `backend/providers/base.py` | Provider adapter protocol, request/response models, capabilities, ProviderContext | Providers |
 | `backend/providers/errors.py` | Normalized error taxonomy and `ProviderError` hierarchy | Routing, providers |
+| `backend/providers/gemini.py` | Native Google Gemini generateContent API adapter | Providers |
+| `backend/providers/groq.py` | Groq high-speed LPU adapter (OpenAI-compatible base) | Providers |
+| `backend/providers/mistral.py` | Mistral AI adapter (OpenAI-compatible base) | Providers |
 | `backend/providers/mock.py` | Deterministic `MockProviderAdapter` for hermetic testing | Providers, testing |
 | `backend/providers/ollama.py` | Local `OllamaAdapter` and capability normalization | Providers |
+| `backend/providers/openai.py` | Official OpenAI API adapter (OpenAI-compatible base) | Providers |
+| `backend/providers/openai_compatible.py` | Base template-method adapter for OpenAI-compatible providers | Providers |
 | `backend/providers/registry.py` | Decoupled adapter registry | Providers |
 | `tests/conftest.py` | Shared pytest fixtures (`TestClient`) | Testing |
 | `tests/test_api_v1.py` | OpenAI v1 API endpoints, auth, and error tests (12 tests) | Testing, API |
@@ -66,6 +73,13 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `tests/test_health.py` | Health endpoint tests (3 tests) | Testing, API |
 | `tests/test_auth.py` | Auth rejection and success tests (6 tests) | Testing, security |
 | `tests/test_logging.py` | Secret redaction tests (9 tests) | Testing, security |
+| `tests/test_openai_compatible_base.py` | Contract and unit tests for OpenAI-compatible base adapter (11 tests) | Testing, providers |
+| `tests/test_provider_anthropic.py` | Unit and wire-format tests for Anthropic adapter (7 tests) | Testing, providers |
+| `tests/test_provider_auth.py` | Unit tests for provider auth strategies and ProviderContext integration (11 tests) | Testing, security, providers |
+| `tests/test_provider_gemini.py` | Unit and wire-format tests for Google Gemini adapter (8 tests) | Testing, providers |
+| `tests/test_provider_groq.py` | Unit and rate-limit tests for Groq adapter (7 tests) | Testing, providers |
+| `tests/test_provider_mistral.py` | Unit and capability tests for Mistral adapter (6 tests) | Testing, providers |
+| `tests/test_provider_openai.py` | Unit and contract tests for OpenAI adapter (7 tests) | Testing, providers |
 | `tests/test_providers.py` | Provider abstraction, mock, error, and registry tests (19 tests) | Testing, providers |
 | `tests/test_ollama.py` | Ollama discovery, health, chat, and capability tests (21 tests) | Testing, providers |
 | `tests/test_routing.py` | Routing engine, failover, cooldown, and telemetry tests (11 tests) | Testing, routing |
