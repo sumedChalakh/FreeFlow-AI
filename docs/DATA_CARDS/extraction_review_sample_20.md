@@ -1,125 +1,35 @@
 # Extraction quality-check review sample (20 items)
 
-**Last updated:** 2026-12-16T19:45:25+05:30  
+**Last updated:** 2026-12-16T19:52:00+05:30  
 **Source:** Generated deterministically via `uv run python -m eval.extraction_gen --count 20 --seed 42`  
 **Purpose:** Owner manual quality-check gate before scaling `freeflow-extraction-v1`.
 
-Please verify that prompts, schemas, and expected JSON outputs below are realistic, unambiguous, and free of private data.
+Covers harder variants: `two_entities_distractor`, `conflicting_numbers`, `missing_null`, `messy_mixed_units`, and `varied_clean`.
 
-## 1. `ext-0001`
+## 1. `ext-0001` (`two_entities_distractor`)
 
 **Prompt:**
 ```text
-Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int), and `resolved` (bool) from:
-[Alert] ticket=TKT-1042 | severity=low | retries=1 | resolved=true
+Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int or null), and `resolved` (bool or null). Use null for missing fields.
+Ignore the already-archived ticket TKT-900 (severity=medium, retries=9, resolved=true). Extract ONLY the active escalated ticket TKT-1100, currently marked low severity with 4 retries and resolved=true.
 ```
 
 **Expected JSON:**
 ```json
 {
-  "ticket": "TKT-1042",
+  "ticket": "TKT-1100",
   "severity": "low",
-  "retries": 1,
+  "retries": 4,
   "resolved": true
 }
 ```
 
-## 2. `ext-0002`
+## 2. `ext-0002` (`conflicting_numbers`)
 
 **Prompt:**
 ```text
-Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int), and `unit_price_usd` (float) from:
-Procurement note: Aarav Studio purchased 6 unit(s) of USB-C dock at 49.5 USD per unit.
-```
-
-**Expected JSON:**
-```json
-{
-  "customer": "Aarav Studio",
-  "item": "USB-C dock",
-  "quantity": 6,
-  "unit_price_usd": 49.5
-}
-```
-
-## 3. `ext-0003`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `title` (str), `date` (str, YYYY-MM-DD), `duration_minutes` (int), and `online` (bool) from:
-Calendar invite 'Router Design Sync' on 2026-11-18 for 45 minutes (format: online; online=true).
-```
-
-**Expected JSON:**
-```json
-{
-  "title": "Router Design Sync",
-  "date": "2026-11-18",
-  "duration_minutes": 45,
-  "online": true
-}
-```
-
-## 4. `ext-0004`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `service` (str), `host` (str), `port` (int), and `tls_enabled` (bool) from:
-Startup banner: listening for auth-proxy at 127.0.0.1:8443 (tls_enabled is true).
-```
-
-**Expected JSON:**
-```json
-{
-  "service": "auth-proxy",
-  "host": "127.0.0.1",
-  "port": 8443,
-  "tls_enabled": true
-}
-```
-
-## 5. `ext-0005`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int), and `fragile` (bool) from:
-Courier manifest: tracking PKG-901, destination Bengaluru, package count 2, fragile item: false.
-```
-
-**Expected JSON:**
-```json
-{
-  "tracking_id": "PKG-901",
-  "destination": "Bengaluru",
-  "packages": 2,
-  "fragile": false
-}
-```
-
-## 6. `ext-0006`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int), and `resolved` (bool) from:
-Support log: TKT-2089 flagged severity medium after 3 retry attempts; resolved is false.
-```
-
-**Expected JSON:**
-```json
-{
-  "ticket": "TKT-2089",
-  "severity": "medium",
-  "retries": 3,
-  "resolved": false
-}
-```
-
-## 7. `ext-0007`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int), and `unit_price_usd` (float) from:
-Procurement note: Northwind Lab purchased 3 unit(s) of NVMe enclosure at 24.0 USD per unit.
+Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int or null), and `unit_price_usd` (float or null). Use null for missing fields.
+Re: Northwind Lab — initial sheet listed 13x NVMe enclosure at $29.5, revised on PO-final to 9 units at $24.0 USD per unit.
 ```
 
 **Expected JSON:**
@@ -127,241 +37,331 @@ Procurement note: Northwind Lab purchased 3 unit(s) of NVMe enclosure at 24.0 US
 {
   "customer": "Northwind Lab",
   "item": "NVMe enclosure",
-  "quantity": 3,
+  "quantity": 9,
   "unit_price_usd": 24.0
 }
 ```
 
-## 8. `ext-0008`
+## 3. `ext-0003` (`missing_null`)
 
 **Prompt:**
 ```text
-Extract JSON only with exact keys `title` (str), `date` (str, YYYY-MM-DD), `duration_minutes` (int), and `online` (bool) from:
-Calendar invite 'Sprint Triage' on 2026-11-19 for 30 minutes (format: online; online=true).
-```
-
-**Expected JSON:**
-```json
-{
-  "title": "Sprint Triage",
-  "date": "2026-11-19",
-  "duration_minutes": 30,
-  "online": true
-}
-```
-
-## 9. `ext-0009`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `service` (str), `host` (str), `port` (int), and `tls_enabled` (bool) from:
-Startup banner: listening for metrics-ingest at 127.0.0.1:9090 (tls_enabled is false).
-```
-
-**Expected JSON:**
-```json
-{
-  "service": "metrics-ingest",
-  "host": "127.0.0.1",
-  "port": 9090,
-  "tls_enabled": false
-}
-```
-
-## 10. `ext-0010`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int), and `fragile` (bool) from:
-Dispatch notice PKG-904 bound for Pune containing 4 package(s), fragile=true.
-```
-
-**Expected JSON:**
-```json
-{
-  "tracking_id": "PKG-904",
-  "destination": "Pune",
-  "packages": 4,
-  "fragile": true
-}
-```
-
-## 11. `ext-0011`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int), and `resolved` (bool) from:
-[Alert] ticket=TKT-3174 | severity=high | retries=2 | resolved=false
-```
-
-**Expected JSON:**
-```json
-{
-  "ticket": "TKT-3174",
-  "severity": "high",
-  "retries": 2,
-  "resolved": false
-}
-```
-
-## 12. `ext-0012`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int), and `unit_price_usd` (float) from:
-Order summary: customer 'Kaveri Robotics' booked 12x patch cable billed at 4.25 USD each.
-```
-
-**Expected JSON:**
-```json
-{
-  "customer": "Kaveri Robotics",
-  "item": "patch cable",
-  "quantity": 12,
-  "unit_price_usd": 4.25
-}
-```
-
-## 13. `ext-0013`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `title` (str), `date` (str, YYYY-MM-DD), `duration_minutes` (int), and `online` (bool) from:
-Schedule entry -> title: Hardware Bench Check; date: 2026-11-20; length: 60 minutes; online=false.
+Extract JSON only with exact keys `title` (str), `date` (str YYYY-MM-DD or null), `duration_minutes` (int or null), and `online` (bool or null). Use null for missing fields.
+Tentative hold 'Hardware Bench Check' for 45 minutes (online=true). Exact calendar date is TBD.
 ```
 
 **Expected JSON:**
 ```json
 {
   "title": "Hardware Bench Check",
-  "date": "2026-11-20",
-  "duration_minutes": 60,
-  "online": false
-}
-```
-
-## 14. `ext-0014`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `service` (str), `host` (str), `port` (int), and `tls_enabled` (bool) from:
-Runtime config: service gateway-edge binds host 127.0.0.1 on port 8000 with tls_enabled=false.
-```
-
-**Expected JSON:**
-```json
-{
-  "service": "gateway-edge",
-  "host": "127.0.0.1",
-  "port": 8000,
-  "tls_enabled": false
-}
-```
-
-## 15. `ext-0015`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int), and `fragile` (bool) from:
-Shipment PKG-912 to Hyderabad: 1 packages (fragile status: true).
-```
-
-**Expected JSON:**
-```json
-{
-  "tracking_id": "PKG-912",
-  "destination": "Hyderabad",
-  "packages": 1,
-  "fragile": true
-}
-```
-
-## 16. `ext-0016`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int), and `resolved` (bool) from:
-Please triage incident TKT-4501. Current severity: critical. Retries recorded: 5. Resolved status: false.
-```
-
-**Expected JSON:**
-```json
-{
-  "ticket": "TKT-4501",
-  "severity": "critical",
-  "retries": 5,
-  "resolved": false
-}
-```
-
-## 17. `ext-0017`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int), and `unit_price_usd` (float) from:
-Procurement note: BluePeak Tech purchased 4 unit(s) of laptop stand at 32.5 USD per unit.
-```
-
-**Expected JSON:**
-```json
-{
-  "customer": "BluePeak Tech",
-  "item": "laptop stand",
-  "quantity": 4,
-  "unit_price_usd": 32.5
-}
-```
-
-## 18. `ext-0018`
-
-**Prompt:**
-```text
-Extract JSON only with exact keys `title` (str), `date` (str, YYYY-MM-DD), `duration_minutes` (int), and `online` (bool) from:
-Calendar invite 'Release Dry Run' on 2026-11-21 for 25 minutes (format: online; online=true).
-```
-
-**Expected JSON:**
-```json
-{
-  "title": "Release Dry Run",
-  "date": "2026-11-21",
-  "duration_minutes": 25,
+  "date": null,
+  "duration_minutes": 45,
   "online": true
 }
 ```
 
-## 19. `ext-0019`
+## 4. `ext-0004` (`messy_mixed_units`)
 
 **Prompt:**
 ```text
-Extract JSON only with exact keys `service` (str), `host` (str), `port` (int), and `tls_enabled` (bool) from:
-Runtime config: service vault-relay binds host 127.0.0.1 on port 8200 with tls_enabled=true.
+Extract JSON only with exact keys `service` (str), `host` (str or null), `port` (int or null), and `tls_enabled` (bool or null). Use null for missing fields.
+srvcfg!! svc=vault-relay // bind@192.168.10.5 // port#9443 // TLS ON (https)
 ```
 
 **Expected JSON:**
 ```json
 {
   "service": "vault-relay",
-  "host": "127.0.0.1",
-  "port": 8200,
+  "host": "192.168.10.5",
+  "port": 9443,
   "tls_enabled": true
 }
 ```
 
-## 20. `ext-0020`
+## 5. `ext-0005` (`varied_clean`)
 
 **Prompt:**
 ```text
-Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int), and `fragile` (bool) from:
-Dispatch notice PKG-918 bound for Chennai containing 3 package(s), fragile=false.
+Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int or null), and `fragile` (bool or null). Use null for missing fields.
+Courier manifest: tracking PKG-978, destination Mumbai, packages=10, fragile=false.
 ```
 
 **Expected JSON:**
 ```json
 {
-  "tracking_id": "PKG-918",
-  "destination": "Chennai",
-  "packages": 3,
+  "tracking_id": "PKG-978",
+  "destination": "Mumbai",
+  "packages": 10,
   "fragile": false
+}
+```
+
+## 6. `ext-0006` (`conflicting_numbers`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int or null), and `resolved` (bool or null). Use null for missing fields.
+Incident TKT-1285 first reported 4 retries under medium severity, but the audited count is 1 retries and final severity is low; resolved status=true.
+```
+
+**Expected JSON:**
+```json
+{
+  "ticket": "TKT-1285",
+  "severity": "low",
+  "retries": 1,
+  "resolved": true
+}
+```
+
+## 7. `ext-0007` (`missing_null`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int or null), and `unit_price_usd` (float or null). Use null for missing fields.
+Procurement intake: Surya Analytics requested 18 units of thermal pad pack; unit price pending vendor quote.
+```
+
+**Expected JSON:**
+```json
+{
+  "customer": "Surya Analytics",
+  "item": "thermal pad pack",
+  "quantity": 18,
+  "unit_price_usd": null
+}
+```
+
+## 8. `ext-0008` (`messy_mixed_units`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `title` (str), `date` (str YYYY-MM-DD or null), `duration_minutes` (int or null), and `online` (bool or null). Use null for missing fields.
+cal rmdr: 'Latency Profile Deep-Dive' on 2026-08-17, gonna run 1 hr 45 mins, on zoom link.
+```
+
+**Expected JSON:**
+```json
+{
+  "title": "Latency Profile Deep-Dive",
+  "date": "2026-08-17",
+  "duration_minutes": 105,
+  "online": true
+}
+```
+
+## 9. `ext-0009` (`varied_clean`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `service` (str), `host` (str or null), `port` (int or null), and `tls_enabled` (bool or null). Use null for missing fields.
+Service descriptor — name: auth-proxy, host: 192.168.10.5, port: 9443, tls_enabled: false.
+```
+
+**Expected JSON:**
+```json
+{
+  "service": "auth-proxy",
+  "host": "192.168.10.5",
+  "port": 9443,
+  "tls_enabled": false
+}
+```
+
+## 10. `ext-0010` (`two_entities_distractor`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int or null), and `fragile` (bool or null). Use null for missing fields.
+Split manifest: batch PKG-599 heading to Mumbai (8 boxes, fragile=true) is already delivered. Extract ONLY in-transit PKG-1063 to Pune carrying 4 packages (fragile=false).
+```
+
+**Expected JSON:**
+```json
+{
+  "tracking_id": "PKG-1063",
+  "destination": "Pune",
+  "packages": 4,
+  "fragile": false
+}
+```
+
+## 11. `ext-0011` (`missing_null`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int or null), and `resolved` (bool or null). Use null for missing fields; do not guess.
+Quick triage note for TKT-1470: severity is high, resolved is false. Retry count was not recorded in the log.
+```
+
+**Expected JSON:**
+```json
+{
+  "ticket": "TKT-1470",
+  "severity": "high",
+  "retries": null,
+  "resolved": false
+}
+```
+
+## 12. `ext-0012` (`messy_mixed_units`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int or null), and `unit_price_usd` (float or null). Use null for missing fields.
+procurement ping: BluePeak Tech ordered 2 dozen aluminum laptop stands @ 3250 cents USD per piece (thx!)
+```
+
+**Expected JSON:**
+```json
+{
+  "customer": "BluePeak Tech",
+  "item": "aluminum laptop stand",
+  "quantity": 24,
+  "unit_price_usd": 32.5
+}
+```
+
+## 13. `ext-0013` (`varied_clean`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `title` (str), `date` (str YYYY-MM-DD or null), `duration_minutes` (int or null), and `online` (bool or null). Use null for missing fields.
+Schedule entry -> title: Catalog Schema Audit; date: 2026-02-22; length: 45 minutes; online=true.
+```
+
+**Expected JSON:**
+```json
+{
+  "title": "Catalog Schema Audit",
+  "date": "2026-02-22",
+  "duration_minutes": 45,
+  "online": true
+}
+```
+
+## 14. `ext-0014` (`two_entities_distractor`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `service` (str), `host` (str or null), `port` (int or null), and `tls_enabled` (bool or null). Use null for missing fields.
+Legacy sidecar health-probe at 127.0.0.1:7001 (tls=false) is deprecated. Extract ONLY the primary endpoint for eval-runner on host 10.0.4.12 port 7070 with tls_enabled=true.
+```
+
+**Expected JSON:**
+```json
+{
+  "service": "eval-runner",
+  "host": "10.0.4.12",
+  "port": 7070,
+  "tls_enabled": true
+}
+```
+
+## 15. `ext-0015` (`conflicting_numbers`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int or null), and `fragile` (bool or null). Use null for missing fields.
+Manifest correction for PKG-1148 to Jaipur: warehouse counted 10 boxes initially, actual loaded count is 7 packages; fragile=true.
+```
+
+**Expected JSON:**
+```json
+{
+  "tracking_id": "PKG-1148",
+  "destination": "Jaipur",
+  "packages": 7,
+  "fragile": true
+}
+```
+
+## 16. `ext-0016` (`messy_mixed_units`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int or null), and `resolved` (bool or null). Use null for missing fields.
+hey ops — pls check TKT-1655 asap!! sevrity=HIGH, re-trys happened 4x so far... statuz: yep fixed/closed.
+```
+
+**Expected JSON:**
+```json
+{
+  "ticket": "TKT-1655",
+  "severity": "high",
+  "retries": 4,
+  "resolved": true
+}
+```
+
+## 17. `ext-0017` (`varied_clean`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int or null), and `unit_price_usd` (float or null). Use null for missing fields.
+Invoice line for Aarav Studio: item='USB-C dock', quantity=16, unit_price=49.5 USD.
+```
+
+**Expected JSON:**
+```json
+{
+  "customer": "Aarav Studio",
+  "item": "USB-C dock",
+  "quantity": 16,
+  "unit_price_usd": 49.5
+}
+```
+
+## 18. `ext-0018` (`two_entities_distractor`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `title` (str), `date` (str YYYY-MM-DD or null), `duration_minutes` (int or null), and `online` (bool or null). Use null for missing fields.
+Old invite 'Quota Budget Review' (2026-01-05, 15 min, in-person) was superseded. Extract ONLY the active meeting 'Sprint Triage' on 2026-07-27 lasting 135 minutes (online=true).
+```
+
+**Expected JSON:**
+```json
+{
+  "title": "Sprint Triage",
+  "date": "2026-07-27",
+  "duration_minutes": 135,
+  "online": true
+}
+```
+
+## 19. `ext-0019` (`conflicting_numbers`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `service` (str), `host` (str or null), `port` (int or null), and `tls_enabled` (bool or null). Use null for missing fields.
+Config migration for gateway-edge: legacy port 6970 replaced by port 7070 on host 10.0.4.12; tls_enabled is false.
+```
+
+**Expected JSON:**
+```json
+{
+  "service": "gateway-edge",
+  "host": "10.0.4.12",
+  "port": 7070,
+  "tls_enabled": false
+}
+```
+
+## 20. `ext-0020` (`missing_null`)
+
+**Prompt:**
+```text
+Extract JSON only with exact keys `tracking_id` (str), `destination` (str), `packages` (int or null), and `fragile` (bool or null). Use null for missing fields.
+Advance shipping notice PKG-1233 bound for Chennai with 11 packages; fragile handling flag omitted.
+```
+
+**Expected JSON:**
+```json
+{
+  "tracking_id": "PKG-1233",
+  "destination": "Chennai",
+  "packages": 11,
+  "fragile": null
 }
 ```

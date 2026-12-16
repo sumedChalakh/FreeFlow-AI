@@ -248,6 +248,8 @@ def _extract_json_object(text: str) -> dict[str, Any] | None:
 
 
 def _values_equal_strict_types(actual: Any, expected: Any) -> bool:
+    if expected is None:
+        return actual is None
     if isinstance(expected, bool):
         return isinstance(actual, bool) and actual is expected
     if isinstance(expected, int):
@@ -291,6 +293,15 @@ def verify_extraction(answer_text: str, reference: dict[str, Any]) -> Verificati
             passed=False,
             score=0.0,
             reason=f"missing_keys: {missing}",
+            extracted=parsed,
+        )
+
+    extra = [k for k in parsed if k not in expected]
+    if extra:
+        return VerificationResult(
+            passed=False,
+            score=0.0,
+            reason=f"unexpected_keys: {extra}",
             extracted=parsed,
         )
 

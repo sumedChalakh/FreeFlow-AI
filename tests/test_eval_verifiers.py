@@ -113,10 +113,99 @@ def test_extraction_verifier_strict_types_and_fences() -> None:
     # Adversarial: string "4" instead of int 4, or int 1 instead of bool True
     assert verify_extraction('{"name": "Priya", "count": "4", "urgent": true}', ref).passed is False
     assert verify_extraction('{"name": "Priya", "count": 4, "urgent": 1}', ref).passed is False
-    # Adversarial: missing key or wrapped prose
+    # Adversarial: missing key, unexpected extra key, or wrapped prose
     assert verify_extraction('{"name": "Priya", "count": 4}', ref).passed is False
     assert (
+        verify_extraction('{"name": "Priya", "count": 4, "urgent": true, "extra": 1}', ref).passed
+        is False
+    )
+    assert (
         verify_extraction('Sure! {"name": "Priya", "count": 4, "urgent": true}', ref).passed
+        is False
+    )
+
+
+def test_extraction_verifier_harder_variants() -> None:
+    """Verify null fields, distractor rejection, conflicting updates, and mixed-unit checks."""
+    # 1. Missing field must be JSON null (None), never "", 0, or "null" string
+    null_ref = {
+        "expected": {"ticket": "TKT-1102", "severity": "high", "retries": None, "resolved": False}
+    }
+    assert (
+        verify_extraction(
+            '{"ticket": "TKT-1102", "severity": "high", "retries": null, "resolved": false}',
+            null_ref,
+        ).passed
+        is True
+    )
+    assert (
+        verify_extraction(
+            '{"ticket": "TKT-1102", "severity": "high", "retries": 0, "resolved": false}',
+            null_ref,
+        ).passed
+        is False
+    )
+    assert (
+        verify_extraction(
+            '{"ticket": "TKT-1102", "severity": "high", "retries": "null", "resolved": false}',
+            null_ref,
+        ).passed
+        is False
+    )
+
+    # 2. Two entities distractor: choosing ignored entity fails
+    distractor_ref = {
+        "expected": {"ticket": "TKT-2089", "severity": "high", "retries": 2, "resolved": False}
+    }
+    assert (
+        verify_extraction(
+            '{"ticket": "TKT-1001", "severity": "low", "retries": 9, "resolved": true}',
+            distractor_ref,
+        ).passed
+        is False
+    )
+
+    # 3. Conflicting numbers: choosing draft/old number instead of revised number fails
+    conflict_ref = {
+        "expected": {
+            "customer": "Aarav Studio",
+            "item": "USB-C dock",
+            "quantity": 6,
+            "unit_price_usd": 49.5,
+        }
+    }
+    assert (
+        verify_extraction(
+            '{"customer": "Aarav Studio", "item": "USB-C dock", '
+            '"quantity": 10, "unit_price_usd": 55.0}',
+            conflict_ref,
+        ).passed
+        is False
+    )
+
+    # 4. Messy phrasing / mixed units (e.g. "2 hr 15 mins" -> 135 minutes)
+    mixed_ref = {
+        "expected": {
+            "title": "Sprint Triage",
+            "date": "2026-03-11",
+            "duration_minutes": 135,
+            "online": True,
+        }
+    }
+    assert (
+        verify_extraction(
+            '{"title": "Sprint Triage", "date": "2026-03-11", '
+            '"duration_minutes": 135, "online": true}',
+            mixed_ref,
+        ).passed
+        is True
+    )
+    assert (
+        verify_extraction(
+            '{"title": "Sprint Triage", "date": "2026-03-11", '
+            '"duration_minutes": 2.25, "online": true}',
+            mixed_ref,
+        ).passed
         is False
     )
 

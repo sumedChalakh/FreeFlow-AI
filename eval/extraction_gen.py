@@ -1,8 +1,12 @@
 """Deterministic MIT synthetic structured extraction generator (freeflow-extraction-v1).
 
-Generates varied, non-PII extraction tasks across five JSON schemas so
-scaled evaluation includes an uncontaminated synthetic slice and supports
-the 20-item owner manual quality-check gate before full scaling.
+Generates harder non-PII extraction tasks across five JSON schemas with
+explicit variant categories:
+- two_entities_distractor: two entities mentioned, one explicitly ignored
+- conflicting_numbers: draft/stale numbers superseded by a final correction
+- missing_null: omitted optional fields that must be output as JSON null
+- messy_mixed_units: typos, casual phrasing, and unit conversions (e.g. hrs->min)
+- varied_clean: diverse realistic formats and wider numeric/string values
 """
 
 from __future__ import annotations
@@ -16,108 +20,234 @@ from typing import Any
 
 from .schema import EvalItem
 
-_TICKET_SUBJECTS = [
-    ("TKT-1042", "low", 1, True),
-    ("TKT-2089", "medium", 3, False),
-    ("TKT-3174", "high", 2, False),
-    ("TKT-4501", "critical", 5, False),
-    ("TKT-5190", "low", 0, True),
+_CUSTOMERS = [
+    "Aarav Studio",
+    "Northwind Lab",
+    "Kaveri Robotics",
+    "BluePeak Tech",
+    "Deccan Circuits",
+    "Vindhya Systems",
+    "Surya Analytics",
+    "Solstice Works",
 ]
-_ORDER_ITEMS = [
-    ("Aarav Studio", "USB-C dock", 6, 49.5),
-    ("Northwind Lab", "NVMe enclosure", 3, 24.0),
-    ("Kaveri Robotics", "patch cable", 12, 4.25),
-    ("BluePeak Tech", "laptop stand", 4, 32.5),
-    ("Deccan Circuits", "heat sink", 10, 8.75),
+_ITEMS = [
+    ("USB-C dock", 49.5),
+    ("NVMe enclosure", 24.0),
+    ("cat6 patch cable", 4.25),
+    ("aluminum laptop stand", 32.5),
+    ("copper heat sink", 8.75),
+    ("DDR5 SODIMM module", 64.99),
+    ("thermal pad pack", 11.4),
+    ("DisplayPort adapter", 15.8),
 ]
-_MEETING_ROWS = [
-    ("Router Design Sync", "2026-11-18", 45, True),
-    ("Sprint Triage", "2026-11-19", 30, True),
-    ("Hardware Bench Check", "2026-11-20", 60, False),
-    ("Release Dry Run", "2026-11-21", 25, True),
-    ("Catalog Schema Audit", "2026-11-24", 40, False),
+_CITIES = [
+    "Bengaluru",
+    "Pune",
+    "Hyderabad",
+    "Chennai",
+    "Mumbai",
+    "Kochi",
+    "Jaipur",
+    "Ahmedabad",
 ]
-_SERVICE_ROWS = [
-    ("auth-proxy", "127.0.0.1", 8443, True),
-    ("metrics-ingest", "127.0.0.1", 9090, False),
-    ("gateway-edge", "127.0.0.1", 8000, False),
-    ("vault-relay", "127.0.0.1", 8200, True),
-    ("catalog-sync", "127.0.0.1", 7070, False),
+_SERVICES = [
+    "auth-proxy",
+    "metrics-ingest",
+    "gateway-edge",
+    "vault-relay",
+    "catalog-sync",
+    "eval-runner",
+    "webhook-worker",
+    "health-probe",
 ]
-_SHIPMENT_ROWS = [
-    ("PKG-901", "Bengaluru", 2, False),
-    ("PKG-904", "Pune", 4, True),
-    ("PKG-912", "Hyderabad", 1, True),
-    ("PKG-918", "Chennai", 3, False),
-    ("PKG-925", "Mumbai", 5, True),
+_MEETINGS = [
+    "Router Design Sync",
+    "Sprint Triage",
+    "Hardware Bench Check",
+    "Release Dry Run",
+    "Catalog Schema Audit",
+    "Quota Budget Review",
+    "Guardrail Red-Team",
+    "Latency Profile Deep-Dive",
 ]
 
 
-def _format_ticket(
-    rng: random.Random, vals: tuple[str, str, int, bool]
-) -> tuple[str, dict[str, Any]]:
-    ticket, severity, retries, resolved = vals
-    res_str = str(resolved).lower()
-    styles = [
-        f"Support log: {ticket} flagged severity {severity} after {retries} retry attempts; "
-        f"resolved is {res_str}.",
-        f"Please triage incident {ticket}. Current severity: {severity}. "
-        f"Retries recorded: {retries}. Resolved status: {res_str}.",
-        f"[Alert] ticket={ticket} | severity={severity} | retries={retries} | resolved={res_str}",
-    ]
-    text = rng.choice(styles)
+def _make_ticket_case(idx: int, variant: str, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    tid = f"TKT-{1100 + idx * 37}"
+    other_tid = f"TKT-{900 + idx * 13}"
+    sev = rng.choice(["low", "medium", "high", "critical"])
+    other_sev = rng.choice([s for s in ("low", "medium", "high") if s != sev])
+    retries = rng.randint(0, 7)
+    resolved = rng.choice([True, False])
+
+    if variant == "two_entities_distractor":
+        text = (
+            f"Ignore the already-archived ticket {other_tid} (severity={other_sev}, retries=9, "
+            f"resolved=true). Extract ONLY the active escalated ticket {tid}, currently marked "
+            f"{sev} severity with {retries} retries and resolved={str(resolved).lower()}."
+        )
+    elif variant == "conflicting_numbers":
+        old_retries = retries + rng.randint(2, 5)
+        text = (
+            f"Incident {tid} first reported {old_retries} retries under {other_sev} severity, "
+            f"but the audited count is {retries} retries and final severity is {sev}; "
+            f"resolved status={str(resolved).lower()}."
+        )
+    elif variant == "missing_null":
+        text = (
+            f"Quick triage note for {tid}: severity is {sev}, resolved is "
+            f"{str(resolved).lower()}. Retry count was not recorded in the log."
+        )
+        expected: dict[str, Any] = {
+            "ticket": tid,
+            "severity": sev,
+            "retries": None,
+            "resolved": resolved,
+        }
+        prompt = (
+            "Extract JSON only with exact keys `ticket` (str), `severity` (str), "
+            "`retries` (int or null), and `resolved` (bool or null). Use null for missing "
+            f"fields; do not guess.\n{text}"
+        )
+        return prompt, expected
+    elif variant == "messy_mixed_units":
+        res_phrase = "yep fixed/closed" if resolved else "nope still open"
+        text = (
+            f"hey ops — pls check {tid} asap!! sevrity={sev.upper()}, "
+            f"re-trys happened {retries}x so far... statuz: {res_phrase}."
+        )
+    else:
+        text = (
+            f"[Triage Update] ticket={tid} | severity={sev} | retries={retries} | "
+            f"resolved={str(resolved).lower()}"
+        )
+
     prompt = (
         "Extract JSON only with exact keys `ticket` (str), `severity` (str), "
-        f"`retries` (int), and `resolved` (bool) from:\n{text}"
+        "`retries` (int or null), and `resolved` (bool or null). Use null for missing "
+        f"fields.\n{text}"
     )
     return prompt, {
-        "ticket": ticket,
-        "severity": severity,
+        "ticket": tid,
+        "severity": sev,
         "retries": retries,
         "resolved": resolved,
     }
 
 
-def _format_order(
-    rng: random.Random, vals: tuple[str, str, int, float]
-) -> tuple[str, dict[str, Any]]:
-    customer, item, qty, price = vals
-    styles = [
-        f"Procurement note: {customer} purchased {qty} unit(s) of {item} at {price} USD per unit.",
-        f"Invoice line for {customer} — item: {item}, quantity: {qty}, unit price: ${price}.",
-        f"Order summary: customer '{customer}' booked {qty}x {item} billed at {price} USD each.",
-    ]
-    text = rng.choice(styles)
+def _make_order_case(idx: int, variant: str, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    cust = _CUSTOMERS[idx % len(_CUSTOMERS)]
+    other_cust = _CUSTOMERS[(idx + 3) % len(_CUSTOMERS)]
+    item, price = _ITEMS[idx % len(_ITEMS)]
+    other_item, other_price = _ITEMS[(idx + 2) % len(_ITEMS)]
+    qty = rng.randint(2, 18)
+
+    if variant == "two_entities_distractor":
+        text = (
+            f"Draft quote for {other_cust} ({other_item}, qty 1, ${other_price}) was cancelled. "
+            f"Extract the confirmed purchase order from {cust} for {qty} units of {item} "
+            f"at {price} USD each."
+        )
+    elif variant == "conflicting_numbers":
+        draft_qty = qty + 4
+        draft_price = round(price + 5.5, 2)
+        text = (
+            f"Re: {cust} — initial sheet listed {draft_qty}x {item} at ${draft_price}, "
+            f"revised on PO-final to {qty} units at ${price} USD per unit."
+        )
+    elif variant == "missing_null":
+        text = (
+            f"Procurement intake: {cust} requested {qty} units of {item}; "
+            f"unit price pending vendor quote."
+        )
+        prompt = (
+            "Extract JSON only with exact keys `customer` (str), `item` (str), "
+            "`quantity` (int or null), and `unit_price_usd` (float or null). "
+            f"Use null for missing fields.\n{text}"
+        )
+        return prompt, {
+            "customer": cust,
+            "item": item,
+            "quantity": qty,
+            "unit_price_usd": None,
+        }
+    elif variant == "messy_mixed_units":
+        dozens = rng.randint(1, 3)
+        qty = dozens * 12
+        price_cents = int(round(price * 100))
+        text = (
+            f"procurement ping: {cust} ordered {dozens} dozen {item}s @ "
+            f"{price_cents} cents USD per piece (thx!)"
+        )
+    else:
+        text = f"Invoice line for {cust}: item='{item}', quantity={qty}, unit_price={price} USD."
+
     prompt = (
         "Extract JSON only with exact keys `customer` (str), `item` (str), "
-        f"`quantity` (int), and `unit_price_usd` (float) from:\n{text}"
+        "`quantity` (int or null), and `unit_price_usd` (float or null). "
+        f"Use null for missing fields.\n{text}"
     )
     return prompt, {
-        "customer": customer,
+        "customer": cust,
         "item": item,
         "quantity": qty,
         "unit_price_usd": price,
     }
 
 
-def _format_meeting(
-    rng: random.Random, vals: tuple[str, str, int, bool]
-) -> tuple[str, dict[str, Any]]:
-    title, date_str, mins, online = vals
-    mode = "online" if online else "in-person"
-    onl_str = str(online).lower()
-    styles = [
-        f"Calendar invite '{title}' on {date_str} for {mins} minutes "
-        f"(format: {mode}; online={onl_str}).",
-        f"Meeting reminder: {title} starts {date_str}, duration {mins} min. "
-        f"Online meeting: {onl_str}.",
-        f"Schedule entry -> title: {title}; date: {date_str}; length: {mins} minutes; "
-        f"online={onl_str}.",
-    ]
-    text = rng.choice(styles)
+def _make_meeting_case(idx: int, variant: str, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    title = _MEETINGS[idx % len(_MEETINGS)]
+    other_title = _MEETINGS[(idx + 4) % len(_MEETINGS)]
+    day = 10 + (idx % 18)
+    month = 1 + (idx % 11)
+    date_str = f"2026-{month:02d}-{day:02d}"
+    mins = rng.choice([25, 45, 75, 90, 135])
+    online = rng.choice([True, False])
+
+    if variant == "two_entities_distractor":
+        text = (
+            f"Old invite '{other_title}' (2026-01-05, 15 min, in-person) was superseded. "
+            f"Extract ONLY the active meeting '{title}' on {date_str} lasting {mins} minutes "
+            f"(online={str(online).lower()})."
+        )
+    elif variant == "conflicting_numbers":
+        old_mins = mins + 30
+        text = (
+            f"Calendar update for '{title}': moved from {old_mins} min to {mins} minutes "
+            f"on {date_str}; online meeting={str(online).lower()}."
+        )
+    elif variant == "missing_null":
+        text = (
+            f"Tentative hold '{title}' for {mins} minutes (online={str(online).lower()}). "
+            f"Exact calendar date is TBD."
+        )
+        prompt = (
+            "Extract JSON only with exact keys `title` (str), `date` (str YYYY-MM-DD or null), "
+            "`duration_minutes` (int or null), and `online` (bool or null). "
+            f"Use null for missing fields.\n{text}"
+        )
+        return prompt, {
+            "title": title,
+            "date": None,
+            "duration_minutes": mins,
+            "online": online,
+        }
+    elif variant == "messy_mixed_units":
+        hrs = rng.choice([1, 2])
+        rem = rng.choice([15, 30, 45])
+        mins = hrs * 60 + rem
+        mode_word = "on zoom link" if online else "in room B2 (in-person)"
+        text = f"cal rmdr: '{title}' on {date_str}, gonna run {hrs} hr {rem} mins, {mode_word}."
+    else:
+        text = (
+            f"Schedule entry -> title: {title}; date: {date_str}; "
+            f"length: {mins} minutes; online={str(online).lower()}."
+        )
+
     prompt = (
-        "Extract JSON only with exact keys `title` (str), `date` (str, YYYY-MM-DD), "
-        f"`duration_minutes` (int), and `online` (bool) from:\n{text}"
+        "Extract JSON only with exact keys `title` (str), `date` (str YYYY-MM-DD or null), "
+        "`duration_minutes` (int or null), and `online` (bool or null). "
+        f"Use null for missing fields.\n{text}"
     )
     return prompt, {
         "title": title,
@@ -127,93 +257,149 @@ def _format_meeting(
     }
 
 
-def _format_service(
-    rng: random.Random, vals: tuple[str, str, int, bool]
-) -> tuple[str, dict[str, Any]]:
-    service, host, port, tls = vals
-    tls_str = str(tls).lower()
-    styles = [
-        f"Runtime config: service {service} binds host {host} on port {port} "
-        f"with tls_enabled={tls_str}.",
-        f"Service descriptor — name: {service}, host: {host}, port: {port}, "
-        f"TLS enabled: {tls_str}.",
-        f"Startup banner: listening for {service} at {host}:{port} (tls_enabled is {tls_str}).",
-    ]
-    text = rng.choice(styles)
+def _make_service_case(idx: int, variant: str, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    svc = _SERVICES[idx % len(_SERVICES)]
+    other_svc = _SERVICES[(idx + 2) % len(_SERVICES)]
+    host = rng.choice(["127.0.0.1", "10.0.4.12", "192.168.10.5"])
+    port = rng.choice([7070, 8000, 8081, 8443, 9090, 9443])
+    tls = rng.choice([True, False])
+
+    if variant == "two_entities_distractor":
+        text = (
+            f"Legacy sidecar {other_svc} at 127.0.0.1:7001 (tls=false) is deprecated. "
+            f"Extract ONLY the primary endpoint for {svc} on host {host} port {port} "
+            f"with tls_enabled={str(tls).lower()}."
+        )
+    elif variant == "conflicting_numbers":
+        old_port = port - 100
+        text = (
+            f"Config migration for {svc}: legacy port {old_port} replaced by port {port} "
+            f"on host {host}; tls_enabled is {str(tls).lower()}."
+        )
+    elif variant == "missing_null":
+        text = (
+            f"Partial config for service {svc} bound on host {host} with "
+            f"tls_enabled={str(tls).lower()}; listen port is not yet assigned."
+        )
+        prompt = (
+            "Extract JSON only with exact keys `service` (str), `host` (str or null), "
+            "`port` (int or null), and `tls_enabled` (bool or null). "
+            f"Use null for missing fields.\n{text}"
+        )
+        return prompt, {
+            "service": svc,
+            "host": host,
+            "port": None,
+            "tls_enabled": tls,
+        }
+    elif variant == "messy_mixed_units":
+        tls_txt = "TLS ON (https)" if tls else "plain HTTP no TLS"
+        text = f"srvcfg!! svc={svc} // bind@{host} // port#{port} // {tls_txt}"
+    else:
+        text = (
+            f"Service descriptor — name: {svc}, host: {host}, port: {port}, "
+            f"tls_enabled: {str(tls).lower()}."
+        )
+
     prompt = (
-        "Extract JSON only with exact keys `service` (str), `host` (str), "
-        f"`port` (int), and `tls_enabled` (bool) from:\n{text}"
+        "Extract JSON only with exact keys `service` (str), `host` (str or null), "
+        "`port` (int or null), and `tls_enabled` (bool or null). "
+        f"Use null for missing fields.\n{text}"
     )
     return prompt, {
-        "service": service,
+        "service": svc,
         "host": host,
         "port": port,
         "tls_enabled": tls,
     }
 
 
-def _format_shipment(
-    rng: random.Random, vals: tuple[str, str, int, bool]
-) -> tuple[str, dict[str, Any]]:
-    tracking, dest, pkgs, fragile = vals
-    frag_str = str(fragile).lower()
-    styles = [
-        f"Dispatch notice {tracking} bound for {dest} containing {pkgs} package(s), "
-        f"fragile={frag_str}.",
-        f"Courier manifest: tracking {tracking}, destination {dest}, "
-        f"package count {pkgs}, fragile item: {frag_str}.",
-        f"Shipment {tracking} to {dest}: {pkgs} packages (fragile status: {frag_str}).",
-    ]
-    text = rng.choice(styles)
+def _make_shipment_case(idx: int, variant: str, rng: random.Random) -> tuple[str, dict[str, Any]]:
+    tid = f"PKG-{910 + idx * 17}"
+    other_tid = f"PKG-{500 + idx * 11}"
+    dest = _CITIES[idx % len(_CITIES)]
+    other_dest = _CITIES[(idx + 3) % len(_CITIES)]
+    pkgs = rng.randint(1, 12)
+    fragile = rng.choice([True, False])
+
+    if variant == "two_entities_distractor":
+        text = (
+            f"Split manifest: batch {other_tid} heading to {other_dest} (8 boxes, fragile=true) "
+            f"is already delivered. Extract ONLY in-transit {tid} to {dest} carrying "
+            f"{pkgs} packages (fragile={str(fragile).lower()})."
+        )
+    elif variant == "conflicting_numbers":
+        old_pkgs = pkgs + 3
+        text = (
+            f"Manifest correction for {tid} to {dest}: warehouse counted {old_pkgs} boxes "
+            f"initially, actual loaded count is {pkgs} packages; fragile={str(fragile).lower()}."
+        )
+    elif variant == "missing_null":
+        text = (
+            f"Advance shipping notice {tid} bound for {dest} with {pkgs} packages; "
+            f"fragile handling flag omitted."
+        )
+        prompt = (
+            "Extract JSON only with exact keys `tracking_id` (str), `destination` (str), "
+            "`packages` (int or null), and `fragile` (bool or null). "
+            f"Use null for missing fields.\n{text}"
+        )
+        return prompt, {
+            "tracking_id": tid,
+            "destination": dest,
+            "packages": pkgs,
+            "fragile": None,
+        }
+    elif variant == "messy_mixed_units":
+        frag_txt = "HANDLE W/ CARE fragile!!" if fragile else "non-fragile ok"
+        text = f"courierr update: {tid} -> destnatn={dest}; qty={pkgs} carton(s); {frag_txt}"
+    else:
+        text = (
+            f"Courier manifest: tracking {tid}, destination {dest}, "
+            f"packages={pkgs}, fragile={str(fragile).lower()}."
+        )
+
     prompt = (
         "Extract JSON only with exact keys `tracking_id` (str), `destination` (str), "
-        f"`packages` (int), and `fragile` (bool) from:\n{text}"
+        "`packages` (int or null), and `fragile` (bool or null). "
+        f"Use null for missing fields.\n{text}"
     )
     return prompt, {
-        "tracking_id": tracking,
+        "tracking_id": tid,
         "destination": dest,
         "packages": pkgs,
         "fragile": fragile,
     }
 
 
+_VARIANTS = (
+    "two_entities_distractor",
+    "conflicting_numbers",
+    "missing_null",
+    "messy_mixed_units",
+    "varied_clean",
+)
+
+
 def generate_extraction_items(count: int = 20, *, seed: int = 42) -> list[EvalItem]:
-    """Generate deterministic structured extraction items balanced across 5 schemas."""
+    """Generate deterministic, multi-variant structured extraction items across 5 schemas."""
     rng = random.Random(seed)
     items: list[EvalItem] = []
 
+    makers = (
+        _make_ticket_case,
+        _make_order_case,
+        _make_meeting_case,
+        _make_service_case,
+        _make_shipment_case,
+    )
+
     for idx in range(count):
-        template_idx = idx % 5
-        variant_idx = idx // 5
-        if template_idx == 0:
-            base = _TICKET_SUBJECTS[variant_idx % len(_TICKET_SUBJECTS)]
-            tag = f"{base[0]}-{variant_idx}" if variant_idx >= len(_TICKET_SUBJECTS) else base[0]
-            prompt, expected = _format_ticket(
-                rng, (tag, base[1], base[2] + (variant_idx // 5), base[3])
-            )
-            gid = f"ext-ticket:{tag}"
-        elif template_idx == 1:
-            base_o = _ORDER_ITEMS[variant_idx % len(_ORDER_ITEMS)]
-            qty = base_o[2] + (variant_idx // len(_ORDER_ITEMS))
-            prompt, expected = _format_order(rng, (base_o[0], base_o[1], qty, base_o[3]))
-            gid = f"ext-order:{idx}"
-        elif template_idx == 2:
-            base_m = _MEETING_ROWS[variant_idx % len(_MEETING_ROWS)]
-            mins = base_m[2] + 5 * (variant_idx // len(_MEETING_ROWS))
-            prompt, expected = _format_meeting(rng, (base_m[0], base_m[1], mins, base_m[3]))
-            gid = f"ext-meeting:{idx}"
-        elif template_idx == 3:
-            base_s = _SERVICE_ROWS[variant_idx % len(_SERVICE_ROWS)]
-            port = base_s[2] + (variant_idx // len(_SERVICE_ROWS))
-            prompt, expected = _format_service(rng, (base_s[0], base_s[1], port, base_s[3]))
-            gid = f"ext-service:{idx}"
-        else:
-            base_sh = _SHIPMENT_ROWS[variant_idx % len(_SHIPMENT_ROWS)]
-            tag = (
-                f"{base_sh[0]}-{variant_idx}" if variant_idx >= len(_SHIPMENT_ROWS) else base_sh[0]
-            )
-            prompt, expected = _format_shipment(rng, (tag, base_sh[1], base_sh[2], base_sh[3]))
-            gid = f"ext-shipment:{tag}"
+        schema_idx = idx % len(makers)
+        # Rotate variant offset per cycle so every schema sees every harder variant
+        variant_idx = (idx + (idx // len(makers))) % len(_VARIANTS)
+        variant = _VARIANTS[variant_idx]
+        prompt, expected = makers[schema_idx](idx, variant, rng)
 
         sid = f"ext-{idx + 1:04d}"
         items.append(
@@ -221,10 +407,10 @@ def generate_extraction_items(count: int = 20, *, seed: int = 42) -> list[EvalIt
                 item_id=sid,
                 source_dataset="freeflow-extraction-v1",
                 source_id=sid,
-                group_id=gid,
+                group_id=f"ext:{variant}:{sid}",
                 task_family="extraction",
                 prompt=prompt,
-                reference={"expected": expected},
+                reference={"expected": expected, "variant": variant},
                 license="MIT",
             )
         )
@@ -236,17 +422,18 @@ def render_review_markdown(items: Sequence[EvalItem]) -> str:
     lines = [
         "# Extraction quality-check review sample (20 items)",
         "",
-        "**Last updated:** 2026-12-16T19:45:25+05:30  ",
+        "**Last updated:** 2026-12-16T19:52:00+05:30  ",
         "**Source:** Generated deterministically via "
         "`uv run python -m eval.extraction_gen --count 20 --seed 42`  ",
         "**Purpose:** Owner manual quality-check gate before scaling `freeflow-extraction-v1`.",
         "",
-        "Please verify that prompts, schemas, and expected JSON outputs below are realistic, "
-        "unambiguous, and free of private data.",
+        "Covers harder variants: `two_entities_distractor`, `conflicting_numbers`, "
+        "`missing_null`, `messy_mixed_units`, and `varied_clean`.",
         "",
     ]
     for idx, item in enumerate(items, start=1):
-        lines.append(f"## {idx}. `{item.item_id}`")
+        variant = item.reference.get("variant", "unknown")
+        lines.append(f"## {idx}. `{item.item_id}` (`{variant}`)")
         lines.append("")
         lines.append("**Prompt:**")
         lines.append("```text")

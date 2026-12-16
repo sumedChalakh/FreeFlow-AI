@@ -14,6 +14,15 @@ def test_extraction_generator_deterministic_and_verifiable() -> None:
     assert len(batch1) == 20
     assert [x.model_dump() for x in batch1] == [x.model_dump() for x in batch2]
 
+    variants = {item.reference["variant"] for item in batch1}
+    assert variants == {
+        "two_entities_distractor",
+        "conflicting_numbers",
+        "missing_null",
+        "messy_mixed_units",
+        "varied_clean",
+    }
+
     for item in batch1:
         res = verify_item(item, json.dumps(item.reference["expected"]))
         assert res.passed is True, item.item_id
