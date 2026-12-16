@@ -1,8 +1,8 @@
 # FreeFlow AI
 
-**Last updated:** 2026-11-05T19:55:00+05:30  
-**Status:** Phase 9 (Packaging, Distribution, CI/CD & Portfolio Release) verified. 167 tests passing across 13 test modules; Ruff linting, Ruff formatting, and Mypy clean.  
-**Working product name:** FreeFlow AI (provisional)
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Phases 1–9 and Multi-Provider Integration (Steps 1–5.4) verified; Router Track Phase 11 in progress (`P11-T0`). 383 hermetic tests passing; Ruff linting, Ruff formatting, and Mypy clean.  
+**Product name:** FreeFlow AI (approved; package identifier `freeflow_ai` preserved)
 
 FreeFlow AI is a **local-first, provider-agnostic AI gateway** that unifies local and remote AI models behind a single OpenAI-compatible API, complete with intelligent capability routing, automatic failover, SQLite persistence, and an operator dashboard.
 
@@ -14,12 +14,12 @@ It is designed to give developers, IDEs, and local tools a unified, resilient lo
 
 | Item | Reality |
 |---|---|
-| **Milestone** | Phase 9 (Packaging, Distribution, CI/CD & Portfolio Release) verified |
+| **Milestone** | Phases 1–9 + Multi-Provider Integration verified; Phase 11 (`P11-T0`) active |
 | **Git** | Initialized, branch `main`, remote `origin` configured |
-| **Backend** | FastAPI app, health reporting, constant-time Bearer auth, structured redacted logging, SQLite persistence, Model Catalog, Routing Engine, `/v1` endpoints, `/api` management endpoints |
+| **Backend** | FastAPI app, health reporting, constant-time Bearer auth, structured redacted logging, SQLite persistence, Model Catalog, Routing Engine, `ProviderFactory` (10 providers + mock), `/v1` endpoints, `/api` management endpoints |
 | **Frontend** | Dark-first Operator Dashboard served at `/dashboard` (Overview, Providers, Catalog, Profiles, Diagnostics; HTML/CSS/JS, zero external CDNs) |
 | **Packaging & CI** | Production `Dockerfile` (non-root, volume persistence), `.dockerignore`, GitHub Actions multi-OS CI matrix (`ubuntu-latest`, `windows-latest`) |
-| **Tests** | 167 passed (`pytest`); Ruff lint clean, Ruff format clean, Mypy clean |
+| **Tests** | 383 passed (`pytest`); Ruff lint clean, Ruff format clean (190 files), Mypy clean (`backend/`, 44 source files) |
 | **License** | **Provisional — pending project owner decision (OQ-001).** Do not assume an open-source license. |
 
 Authoritative live status: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -221,7 +221,7 @@ curl -X POST http://127.0.0.1:8000/v1/chat/completions \
 Run all automated tests, linters, and type-checkers via `uv`:
 
 ```bash
-# Run 167 automated unit and integration tests
+# Run 383 automated unit and integration tests
 uv run pytest -v
 
 # Run Ruff code analysis
@@ -230,8 +230,8 @@ uv run ruff check .
 # Run Ruff format check
 uv run ruff format --check .
 
-# Run Mypy static type verification across all source files
-uv run mypy .
+# Run Mypy static type verification across backend source files
+uv run mypy backend
 ```
 
 ### Continuous Integration
@@ -241,8 +241,9 @@ Automated testing is configured via GitHub Actions ([`.github/workflows/ci.yml`]
 
 ## Verified Limitations
 
-- **Streaming Unsupported:** Token streaming (`stream=True`) is explicitly rejected with HTTP 400.
-- **Hosted Providers Pending:** Hosted vendor integrations (OpenRouter, Anthropic, Groq) are planned for Phase 3 upon resolution of license selection (`OQ-001`), hosted vendor selection (`OQ-004`), and Windows credential storage (`OQ-005`).
+- **Streaming Unsupported (until `P11-T3`):** Token streaming (`stream=True`) is currently rejected with HTTP 400.
+- **Hosted Providers Mock-Tested Only:** Hosted adapters (`openai`, `groq`, `mistral`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `together`, `perplexity`) are implemented and verified with hermetic mocks, not live-verified against upstream APIs (`OQ-004` primary free-tier provider selection pending).
+- **Environment-Only Credentials:** API keys are loaded from environment variables only; Windows `keyring` storage (`OQ-005`) is approved as off-by-default and not yet enabled (`P11-T4`).
 - **Read-Only Profiles:** Routing profile editing via dashboard is planned for a future release; profiles are currently configured via code or startup restoration.
 
 ---

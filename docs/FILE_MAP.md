@@ -1,7 +1,7 @@
 # File map
 
-**Last updated:** 2026-11-08T23:15:00+05:30  
-**Status:** Inventory of repository with backend skeleton, hardened provider adapters (OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, Ollama, Mock), ProviderFactory with dynamic startup registration, Model Catalog with curated vs discovered provenance, Routing Engine, OpenAI API, SQLite persistence, authenticated management API with provider operational states, Web Dashboard with configuration guidance, Docker packaging, and GitHub Actions CI.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite persistence, Management API, Web Dashboard (`backend/dashboard/`), 383 hermetic tests across 25 modules, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
 
@@ -82,13 +82,13 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `tests/test_provider_anthropic.py` | Unit, wire-format, and audit tests for Anthropic adapter (16 tests) | Testing, providers |
 | `tests/test_provider_auth.py` | Unit tests for provider auth strategies and ProviderContext integration (11 tests) | Testing, security, providers |
 | `tests/test_provider_deepseek.py` | Unit, wire-format, thinking-mode, and capability tests for DeepSeek adapter (17 tests) | Testing, providers |
-| `tests/test_provider_factory.py` | Precedence, startup registration, routing exclusion, and security tests for ProviderFactory (18 tests) | Testing, providers |
+| `tests/test_provider_factory.py` | Precedence, startup registration, routing exclusion, and security tests for ProviderFactory (17 tests) | Testing, providers |
 | `tests/test_provider_gemini.py` | Unit, wire-format, and audit tests for Google Gemini adapter (18 tests) | Testing, providers |
 | `tests/test_provider_groq.py` | Unit, rate-limit, and audit tests for Groq adapter (10 tests) | Testing, providers |
 | `tests/test_provider_mistral.py` | Unit, capability, and audit tests for Mistral adapter (9 tests) | Testing, providers |
 | `tests/test_provider_openai.py` | Unit, contract, and audit tests for OpenAI adapter (10 tests) | Testing, providers |
 | `tests/test_provider_openrouter.py` | Unit, wire-format, capability extraction, header protection, and error mapping tests for OpenRouter adapter (18 tests) | Testing, providers |
-| `tests/test_provider_perplexity.py` | Unit, wire-format, curated catalog, citation preservation, and error mapping tests for Perplexity adapter (20 tests) | Testing, providers |
+| `tests/test_provider_perplexity.py` | Unit, wire-format, Agent API translation, curated catalog, and error mapping tests for Perplexity adapter (47 tests) | Testing, providers |
 | `tests/test_provider_together.py` | Unit, wire-format, type filtering, capability extraction, and error mapping tests for Together AI adapter (21 tests) | Testing, providers |
 | `tests/test_providers.py` | Provider abstraction, mock, error, and registry tests (19 tests) | Testing, providers |
 | `tests/test_ollama.py` | Ollama discovery, health, chat, and capability tests (21 tests) | Testing, providers |
@@ -118,26 +118,24 @@ Update this file whenever files or folders are added, removed, moved, or change 
 
 ---
 
-## Planned (not yet created)
+## Planned (Router Track — Phases 11–18)
 
-| Path | Responsibility |
-|---|---|
-| `backend/app/api/` | Routes and schemas (when app is restructured) |
-| `backend/app/catalog/` | Catalog services |
-| `backend/app/providers/` | Adapter protocol and adapters |
-| `backend/app/routing/` | Routing engine |
-| `backend/app/usage/` | Events/usage |
-| `backend/app/security/` | Auth, redaction, credentials |
-| `backend/app/storage/` | SQLite |
-| `frontend/package.json` | Dashboard package |
-| `frontend/src/app/` | App shell |
-| `frontend/src/features/` | Feature modules |
-| `scripts/` | Dev helper scripts |
-| `.github/workflows/` | CI if approved |
+| Path | Responsibility | Phase |
+|---|---|---|
+| `docs/decisions/ADR-0002-public-multi-user-deployment.md` | Public multi-user deployment architecture ADR (draft) | P11-T0 |
+| `docs/INTERVIEW_NOTES.md` | Plain-language architecture & evaluation notes | P11-T0+ |
+| `docs/RESUME_FACTS.md` | Verified resume claims linked to result files | P11-T0+ |
+| `docs/EVALUATION_PROTOCOL.md` | Frozen splits, metrics, baselines, anti-leakage rules | P13 |
+| `docs/DATA_CARDS/` | Per-dataset source, license, size, split, known issues | P13 |
+| `docs/ROUTER_DESIGN.md` | Learned router features, labels, policy, shadow mode | P14 |
+| `docs/RESULTS/` | Script-generated evaluation outputs only | P15 |
+| `docs/GUARDRAILS.md` | Threat model, input/output checks, context budgeting | P16 |
+| `docs/FEEDBACK_LOOP.md` | Opt-in sampling, scoring, drift, retraining, promotion | P17 |
+| `scripts/` | Manual opt-in smoke-test and evaluation helper scripts | P11-T2+ |
 
 ---
 
 ## Intentionally absent
 
-- `frontend/` source: Phase 7 work, not started.
-- `LICENSE`: not chosen (OQ-001).
+- `LICENSE`: not chosen (`OQ-001`).
+- Separate `frontend/` Node workspace: superseded by zero-CDN HTML/CSS/JS served directly from `backend/dashboard/`.

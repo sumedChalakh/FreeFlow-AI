@@ -1,8 +1,8 @@
 # AGENTS.md — FreeFlow AI
 
-**Last updated:** 2026-10-29T15:14:00+05:30  
+**Last updated:** 2026-12-16T18:20:54+05:30  
 **Status:** Mandatory entry point for every AI agent, coding assistant, and human contributor  
-**Product name:** FreeFlow AI (provisional; do not rename identifiers without owner approval)
+**Product name:** FreeFlow AI (approved by owner on 2026-12-16; do not rename identifiers without owner approval)
 
 This file governs how work is done in this repository. Read it completely before editing anything.
 
@@ -30,12 +30,12 @@ Do not ask the user to restate project context that is already recorded accurate
 
 ## 2. Current repository reality
 
-As of the documentation baseline (2026-10-29):
+As of `2026-12-16` (Phases 1–9 and Multi-Provider Integration Steps 1–5.4 complete; Router Track Phase 11 starting):
 
-- The workspace is **not a Git repository** (no `.git` directory).
-- Application source code **does not exist**. There is no backend, frontend, tests, or CI.
-- The only pre-existing file was `FreeFlow_AI_Project_Plan_for_Cursor.md`.
-- All product features described in the design docs are **planned**, not implemented, unless `docs/PROJECT_STATUS.md` later records verified evidence.
+- Git is initialized (`main` branch, `origin` remote configured).
+- The backend (`backend/`), hermetic test suite (`tests/`), Dockerfile, and GitHub Actions CI (`.github/workflows/ci.yml`) are implemented and verified.
+- The local Operator Dashboard is implemented in `backend/dashboard/` (zero-CDN HTML/CSS/JS served at `/dashboard`).
+- Router Track features (Phases 11–18: streaming, credential store, request event accounting, learned router, evaluation, guardrails, feedback loop, and multi-user deployment) are **planned**, not implemented, unless `docs/PROJECT_STATUS.md` later records verified evidence.
 
 Never claim a feature exists unless it is verified in source and, where applicable, tests.
 
@@ -135,7 +135,7 @@ Canonical details: [`docs/SECURITY_AND_PRIVACY.md`](docs/SECURITY_AND_PRIVACY.md
 
 Stop and ask the project owner when a material product, security, cost, licensing, or architecture decision is unresolved. Do not silently invent those decisions.
 
-Current open questions live in [`docs/RISKS_AND_OPEN_QUESTIONS.md`](docs/RISKS_AND_OPEN_QUESTIONS.md). High-impact items include license, Git initialization, confirmed technology stack, first hosted providers, and Windows credential-storage approach.
+Current open questions live in [`docs/RISKS_AND_OPEN_QUESTIONS.md`](docs/RISKS_AND_OPEN_QUESTIONS.md). High-impact open items include license selection (`OQ-001`) and choosing the two primary free-tier hosted providers (`OQ-004`). Owner decisions recorded so far: product name `FreeFlow AI` (`OQ-009`), Windows `keyring` off by default / env-only for now (`OQ-005`), and public deployment deferred to Phase 18 under draft `ADR-0002`.
 
 ---
 
@@ -160,13 +160,9 @@ Do not claim a task is complete merely because code was written.
 
 ---
 
-## 10. Phase 0 constraint
+## 10. Phase gate and approval constraints
 
-Until the project owner approves the documentation baseline:
-
-- Do **not** implement application features.
-- Do **not** install runtime dependencies.
-- Do **not** call external provider APIs.
-- Do **not** create backend or frontend application source trees.
-
-The next implementation phase is Phase 1 (backend skeleton and local health), only after approval. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md).
+- Follow the phase gates in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) and stop for owner review after completing each phase.
+- Do **not** enable credential write APIs or `keyring` persistence by default until security review is complete (`OQ-005`).
+- Do **not** enable public hosting, user accounts, telemetry, or any recurring-cost infrastructure until `ADR-0002` is approved in writing by the owner (Phase 18).
+- Do **not** call external provider APIs in automated tests; use hermetic mocks and owner-run manual smoke scripts only.

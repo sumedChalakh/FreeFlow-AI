@@ -1,8 +1,8 @@
 # Architecture
 
-**Last updated:** 2026-10-29T15:14:00+05:30  
-**Status:** Proposed design. No runtime components exist yet.  
-**Related ADR:** [`decisions/ADR-0001-local-first-architecture.md`](decisions/ADR-0001-local-first-architecture.md)
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Local-first MVP implemented and verified (`backend/`); Router Track extensions (Phases 11–18) planned.  
+**Related ADRs:** [`decisions/ADR-0001-local-first-architecture.md`](decisions/ADR-0001-local-first-architecture.md), [`decisions/ADR-0002-public-multi-user-deployment.md`](decisions/ADR-0002-public-multi-user-deployment.md) (draft)
 
 ---
 
@@ -33,28 +33,27 @@ The gateway and dashboard run on the user's computer for the MVP. There is no Fr
 
 ---
 
-## Component diagram (planned)
+## Component diagram (implemented + planned)
 
 ```mermaid
 flowchart TB
   subgraph process [Gateway process]
-    api[HTTP API]
-    auth[Local auth]
+    api[HTTP API /v1 & /api]
+    auth[Local Bearer auth]
     catalog[Model catalog]
     routing[Routing engine]
-    adapters[Provider adapters]
-    usage[Usage and events]
+    adapters[Provider adapters & factory]
+    dash[Web dashboard /dashboard]
     log[Structured redacted logs]
   end
   api --> auth
   auth --> catalog
   auth --> routing
   routing --> adapters
-  routing --> usage
   catalog --> adapters
   adapters --> log
-  usage --> sqlite[(SQLite)]
-  catalog --> sqlite
+  catalog --> sqlite[(SQLite WAL)]
+  routing -.->|Planned Phase 12| events[(request_events)]
 ```
 
 ---
@@ -169,21 +168,20 @@ Details: [`SECURITY_AND_PRIVACY.md`](SECURITY_AND_PRIVACY.md).
 
 ---
 
-## Proposed technology (pending owner approval)
+## Implemented technology
 
-These are recommendations, not implemented choices:
-
-| Layer | Proposal | Why |
+| Layer | Implemented stack | Notes |
 |---|---|---|
-| Backend | Python 3.12+, FastAPI, Uvicorn | Fits OpenAI-compatible JSON APIs and async HTTP |
-| Validation | Pydantic v2 | Shared schemas for API and tests |
-| DB | SQLite + a migration tool (Alembic **or** a small SQL migration folder) | Local-first, zero daemon |
-| HTTP client | `httpx` | Timeouts, mocks |
-| Frontend | React + TypeScript + Vite | Dashboard MVP without extra SSR complexity |
-| Tests | pytest (+ pytest-asyncio), later Playwright | Mocks first |
-| Local inference | Ollama HTTP API | Common on Windows; official API |
+| Backend | Python 3.12+, FastAPI, Uvicorn | OpenAI-compatible JSON API and async HTTP |
+| Validation | Pydantic v2 + `pydantic-settings` | Shared schemas, `FREEFLOW_` env settings |
+| DB | Standard-library `sqlite3` (WAL mode, `PRAGMA user_version`) | Local-first, transactional refresh, degraded in-memory fallback |
+| HTTP client | `httpx` (`AsyncClient`) | Timeouts and hermetic `MockTransport` tests |
+| Frontend | Zero-CDN HTML/CSS/JS served from `backend/dashboard/` | Volatile in-memory token auth |
+| Tests & Quality | `pytest`, `ruff`, `mypy`, `uv` | 383 hermetic tests passing |
+| Local inference | Ollama HTTP API (`/api/tags`, `/api/chat`) | Local-first baseline |
+| Hosted inference | `OpenAICompatibleAdapter` + native Anthropic/Gemini | Mock-tested, not yet live-verified (`OQ-004`) |
 
-Rejected for MVP unless the owner directs otherwise: Kubernetes, a hosted database, a custom model-training pipeline, a second backend language.
+Rejected for local MVP: Kubernetes, a hosted database, or a second backend language. Multi-user deployment (Phase 18) is tracked separately in draft `ADR-0002`.
 
 ---
 

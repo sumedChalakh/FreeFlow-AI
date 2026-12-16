@@ -1,25 +1,32 @@
 # Frontend specification
 
-**Last updated:** 2026-10-29T15:14:00+05:30  
-**Status:** Planned UI. **No frontend package exists.** Framework is proposed (React + TypeScript + Vite) pending OQ-003.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Operator Web Dashboard implemented in `backend/dashboard/` (zero-CDN HTML/CSS/JS served at `/dashboard`; `tests/test_dashboard.py` passing). Router Track UI additions (Usage & Events, Router decision explanation, Blocked requests, Drift monitor) are planned in Phases 12–17.
 
 ---
 
-## Planned versus implemented
+## Implemented versus planned
 
 | Surface | State |
 |---|---|
-| All dashboard pages | Not implemented |
-| Styling system | Not chosen beyond “accessible, readable, desktop-first” |
-| State management | Proposed: server state via fetch/TanStack Query **or** simple fetch hooks — decide at Phase 7 start |
+| Overview (`#overview`) | **Implemented** (`backend/dashboard/`) |
+| Providers (`#providers`) | **Implemented** (operational badges, setup env guidance, explicit probe) |
+| Model Catalog (`#catalog`) | **Implemented** (filterable cards, `is_curated` / `is_stale` badges, manual refresh) |
+| Routing Profiles (`#profiles`) | **Implemented** (read-only priority sequence & constraints) |
+| Diagnostics (`#diagnostics`) | **Implemented** (WAL/degraded mode, counts, warnings) |
+| Usage & Events | Planned (`P12-T3`) |
+| Router decision explanation | Planned (`P14-T5`) |
+| Guardrail blocked requests view | Planned (`P16-T5`) |
+| Drift monitoring view | Planned (`P17-T3`) |
+| Settings (runtime edits / key writes) | Deferred (credentials env-only until `P11-T4` / `OQ-005` review) |
 
 Do not screenshot or demo fabricated statistics.
 
 ---
 
-## Directory conventions (after approval)
+## Directory conventions (implemented)
 
-See repository target in `FILE_MAP.md`: `frontend/src/app`, `components`, `features/{overview,models,providers,routing,usage}`, `lib`, `types`, `tests`.
+Implemented in `backend/dashboard/`: `routes.py`, `templates/dashboard.html`, `static/dashboard.css`, `static/dashboard.js`. Tests in `tests/test_dashboard.py`.
 
 ---
 

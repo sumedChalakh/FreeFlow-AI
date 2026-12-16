@@ -1,7 +1,7 @@
 # Data model
 
-**Last updated:** 2026-10-31T23:22:00+05:30  
-**Status:** SQLite schema v1 implemented and verified in `backend/db/`.  
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** SQLite schema v1 implemented and verified in `backend/db/`. Phase 12+ tables (`request_events`, etc.) remain planned.  
 **Storage engine:** Standard-library SQLite (`sqlite3`) in WAL mode (`PRAGMA journal_mode = WAL`).
 
 Do not store raw API keys in ordinary tables as plaintext. If a secure store is not implemented, keep credential writes disabled.
@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS providers (
     id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
     base_url TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
     credential_ref TEXT,
     extra_config_json TEXT,
     created_at TEXT NOT NULL,
@@ -45,18 +46,19 @@ CREATE TABLE IF NOT EXISTS catalog_models (
     provider_id TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
     model_id TEXT NOT NULL,
     display_name TEXT NOT NULL,
-    is_local INTEGER NOT NULL,
-    supports_streaming INTEGER,
-    supports_vision INTEGER,
-    supports_tools INTEGER,
-    context_length INTEGER,
-    max_output_tokens INTEGER,
-    raw_metadata_json TEXT,
-    discovered_at TEXT NOT NULL,
-    last_seen_at TEXT NOT NULL,
-    is_stale INTEGER NOT NULL DEFAULT 0
+    is_local INTEGER NOT NULL DEFAULT 0,
+    supports_streaming INTEGER NOT NULL DEFAULT 0,
+    supports_tools INTEGER NOT NULL DEFAULT 0,
+    supports_vision INTEGER NOT NULL DEFAULT 0,
+    context_window INTEGER,
+    is_stale INTEGER NOT NULL DEFAULT 0,
+    last_seen_at REAL,
+    last_checked_at REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_catalog_models_provider ON catalog_models(provider_id);
+CREATE INDEX IF NOT EXISTS idx_catalog_models_model_id ON catalog_models(model_id);
 CREATE INDEX IF NOT EXISTS idx_catalog_models_stale ON catalog_models(is_stale);
 ```
 
@@ -65,11 +67,11 @@ Persists user-customized routing profiles so customized candidate lists, retries
 ```sql
 CREATE TABLE IF NOT EXISTS routing_profiles (
     name TEXT PRIMARY KEY,
-    description TEXT NOT NULL,
+    description TEXT,
     candidates_json TEXT NOT NULL,
     max_retries INTEGER NOT NULL DEFAULT 2,
-    timeout_seconds REAL NOT NULL DEFAULT 30.0,
-    required_capabilities_json TEXT NOT NULL,
+    timeout_seconds REAL,
+    required_capabilities_json TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -94,35 +96,13 @@ Credential material lives in a **credential store**, referenced by `credential_r
 
 ---
 
-## Tables
+## Planned Tables (Phase 12+ and earlier logical design)
 
-Types are SQLite-oriented. IDs are text UUIDs unless noted. Timestamps are ISO 8601 strings stored in UTC (`...Z`) with display conversion to Asia/Kolkata in the UI/docs.
+The tables below are **not yet implemented** in `backend/db/schema.py` (schema v1). `request_events` is scheduled for Phase 12 (`P12-T1`).
 
-### `providers`
+### `provider_credentials` (logical / `P11-T4`)
 
-Non-secret provider configuration.
-
-| Column | Type | Constraints | Notes |
-|---|---|---|---|
-| id | TEXT | PK | UUID |
-| adapter_id | TEXT | NOT NULL | e.g. `mock`, `ollama`, `openai_compat` |
-| display_name | TEXT | NOT NULL | |
-| base_url | TEXT | | User-configured endpoint |
-| enabled | INTEGER | NOT NULL DEFAULT 1 | 0/1 |
-| credential_ref | TEXT | UNIQUE | Handle into secure store; null if none |
-| extra_config_json | TEXT | | Non-secret JSON (timeouts, org slug) |
-| created_at | TEXT | NOT NULL | |
-| updated_at | TEXT | NOT NULL | |
-
-Indexes: `idx_providers_adapter` on `adapter_id`; `idx_providers_enabled` on `enabled`.
-
-### `provider_credentials` (logical)
-
-**Not a plaintext table.** Implementation options (choose in ADR before coding):
-
-1. **Preferred on Windows:** OS credential manager via a library such as `keyring`, keyed by `credential_ref`.
-2. Encrypted blob file or table using a key protected by DPAPI.
-3. If neither is ready: **no persistence of secrets**; process-memory only is still discouraged for a dashboard product — disable save.
+**Not a plaintext table.** Per owner decision `OQ-005` (`2026-12-16`): Windows `keyring` (OS Credential Manager) is approved, **disabled by default** (`env`-only until explicitly enabled and reviewed). For future public multi-user deployment, per-user encrypted keys are governed by `ADR-0002`.
 
 Never log `credential_ref` resolution output.
 

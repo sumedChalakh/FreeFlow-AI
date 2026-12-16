@@ -1,7 +1,7 @@
 # API specification
 
-**Last updated:** 2026-11-01T11:40:00+05:30  
-**Status:** Core OpenAI-compatible endpoints (`GET /v1/models`, `POST /v1/chat/completions`), health (`GET /health`), and authenticated management API endpoints (`/api/*`) implemented and verified. Streaming explicitly rejected with 400. Dashboard web frontend planned in P7-M2+.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Core OpenAI-compatible endpoints (`GET /v1/models`, `POST /v1/chat/completions`), health (`GET /health`), and authenticated management API endpoints (`/api/*`) implemented and verified. Streaming (`stream=true`) is currently rejected with HTTP 400 (planned in `P11-T3`). Dashboard web frontend implemented in `backend/dashboard/`.
 
 Base URL (default): `http://127.0.0.1:8000` (configured via `FREEFLOW_API_HOST` and `FREEFLOW_API_PORT`)  
 Default bind: loopback only (`127.0.0.1`).
@@ -90,23 +90,18 @@ Non-streaming first.
 
 ## Management API (dashboard)
 
-All proposed; all authenticated; none return secrets.
+All endpoints under `/api` require `Authorization: Bearer <FREEFLOW_API_TOKEN>`.
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/providers` | List providers (redacted) |
-| POST | `/api/providers` | Create configuration |
-| PATCH | `/api/providers/{provider_id}` | Update; credential replace is write-only |
-| DELETE | `/api/providers/{provider_id}` | Remove config and credential_ref |
-| POST | `/api/providers/{provider_id}/test` | Test connection (safe errors) |
-| GET | `/api/model-catalog` | Catalog with freshness/stale flags |
-| POST | `/api/model-catalog/refresh` | Manual refresh |
-| GET | `/api/routing-profiles` | List profiles |
-| POST | `/api/routing-profiles` | Create |
-| PATCH | `/api/routing-profiles/{profile_id}` | Update |
-| GET | `/api/usage` | Aggregates from `request_events` |
-| GET | `/api/events` | Recent routing/request events |
-| GET | `/api/settings` | Non-secret settings |
+| Method | Path | Purpose | Status |
+|---|---|---|---|
+| GET | `/api/providers` | List providers, operational state, and redacted credential status | **Implemented** |
+| POST | `/api/providers/{provider_id}/test` | Non-destructive connection and latency probe | **Implemented** |
+| GET | `/api/catalog` | List catalog models with capability & provenance flags | **Implemented** |
+| POST | `/api/catalog/refresh` | On-demand live discovery refresh | **Implemented** |
+| GET | `/api/profiles` | List built-in and restored routing profiles | **Implemented** |
+| GET | `/api/diagnostics` | Gateway health, SQLite WAL/degraded status, counts | **Implemented** |
+| GET | `/api/events` | Filtered, paginated `request_events` metadata | Planned (`P12-T3`) |
+| POST/PATCH/DELETE | `/api/providers`, `/api/profiles` | Runtime CRUD & credential writes | Planned (future / `OQ-005`) |
 ## Authenticated management API (Phase 7, Milestone P7-M1)
 
 All endpoints under `/api` require `Authorization: Bearer <FREEFLOW_API_TOKEN>`. Unauthenticated requests return `401 Unauthorized`.
@@ -299,4 +294,4 @@ Returns sanitized gateway health, persistence status, and counts. Detects whethe
 
 ## Verification Status
 
-All `/v1` endpoints (`/v1/models`, `/v1/chat/completions`), `/health`, and `/api` management endpoints (`/api/providers`, `/api/providers/{provider_id}/test`, `/api/catalog`, `/api/catalog/refresh`, `/api/profiles`, `/api/diagnostics`) are implemented, tested, and verified by 120 automated test cases.
+All `/v1` endpoints (`/v1/models`, `/v1/chat/completions`), `/health`, `/dashboard`, and `/api` management endpoints (`/api/providers`, `/api/providers/{provider_id}/test`, `/api/catalog`, `/api/catalog/refresh`, `/api/profiles`, `/api/diagnostics`) are implemented and covered by the 383-test suite (`uv run pytest`).
