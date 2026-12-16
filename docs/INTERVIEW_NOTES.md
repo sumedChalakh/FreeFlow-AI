@@ -1,7 +1,7 @@
 # Interview notes — FreeFlow AI
 
-**Last updated:** 2026-12-16T18:49:51+05:30  
-**Status:** Phase 11 complete (`P11-T0`–`P11-T4`). Evaluation and router sections will be filled in as Phases 13–17 produce measured results.
+**Last updated:** 2026-12-16T19:12:59+05:30  
+**Status:** Phase 12 complete (`P12-T1`–`P12-T4`). Evaluation and router sections will be filled in as Phases 13–17 produce measured results.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## 3. How do you know it works? Show the baselines, the curve and the confidence intervals.
 
-*Pending Phases 13–15. No learned-router evaluation runs exist yet. Gateway behavior (including generic OpenAI-compatible HTTP transport, SSE streaming, and off-by-default credential storage) is currently verified by 402 hermetic unit/integration tests.*
+*Pending Phases 13–15. No learned-router evaluation runs exist yet. Gateway behavior (including SSE streaming, metadata-only `request_events`, published-price simulated cost, Usage & Events dashboard, and off-by-default credential storage) is currently verified by 411 hermetic unit/integration tests.*
 
 ## 4. What does the router get wrong, and why?
 
@@ -38,8 +38,8 @@
 
 ## 6. What are the privacy choices and the cost of the feedback loop?
 
-- **Implemented now:** Zero prompt/completion persistence; `SecretStr` auth wrapping; `SecretRedactor` in `structlog`; `sanitize_error()` stripping tokens/keys/paths; environment-only credentials by default with optional Windows `keyring` gated off (`FREEFLOW_ENABLE_CREDENTIAL_STORE=false`, `P11-T4`).
-- **Planned (Phases 12 & 17):** Metadata-only `request_events` (`P12-T1`) and strictly **opt-in** live sampling with retention caps and deletion on request (`P17-T1`).
+- **Implemented now:** Zero prompt/completion persistence (`request_events` schema v2 stores routing/token/simulated-cost metadata only, verified by a sentinel DB scan in `tests/test_request_events.py`); `SecretStr` auth wrapping; `SecretRedactor` in `structlog`; `sanitize_error()` stripping tokens/keys/paths; environment-only credentials by default with optional Windows `keyring` gated off (`FREEFLOW_ENABLE_CREDENTIAL_STORE=false`, `P11-T4`).
+- **Planned (Phase 17):** Strictly **opt-in** live sampling with retention caps and deletion on request (`P17-T1`).
 
 ## 7. What would you do with more time or budget?
 

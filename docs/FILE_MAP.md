@@ -1,7 +1,7 @@
 # File map
 
-**Last updated:** 2026-12-16T19:04:42+05:30  
-**Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite v2 persistence (`request_events` + pricing), Management API, Web Dashboard (`backend/dashboard/`), 406 hermetic tests, Docker packaging, and GitHub Actions CI.
+**Last updated:** 2026-12-16T19:12:59+05:30  
+**Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite v2 persistence (`request_events` + pricing), Management API (`/api/events`), Web Dashboard (`backend/dashboard/`, Usage & Events `#events`), 411 hermetic tests across 28 modules, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
 
@@ -32,8 +32,8 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `backend/api/models.py` | OpenAI-compatible request and response Pydantic models | API |
 | `backend/api/routes.py` | OpenAI v1 endpoints (`/v1/models`, `/v1/chat/completions`) | API |
 | `backend/management/__init__.py` | Management API package exports | API |
-| `backend/management/models.py` | Management API Pydantic schemas (providers, catalog, profiles, diagnostics) | API |
-| `backend/management/routes.py` | Authenticated `/api/*` management endpoints | API |
+| `backend/management/models.py` | Management API Pydantic schemas (providers, catalog, profiles, diagnostics, events) | API |
+| `backend/management/routes.py` | Authenticated `/api/*` management endpoints including `GET /api/events` | API |
 | `backend/dashboard/__init__.py` | Web Dashboard package exports | Frontend |
 | `backend/dashboard/routes.py` | Web Dashboard route handlers (`/dashboard`, `/` redirect) | Frontend |
 | `backend/dashboard/templates/dashboard.html` | Web Dashboard application shell HTML template | Frontend |
@@ -75,12 +75,13 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `backend/providers/together.py` | Together AI adapter with type-based chat filtering and capability extraction | Providers |
 | `tests/conftest.py` | Shared pytest fixtures (`TestClient`) | Testing |
 | `tests/test_api_v1.py` | OpenAI v1 API endpoints, auth, and error tests (12 tests) | Testing, API |
-| `tests/test_management_api.py` | Management `/api` endpoints, auth, operational states, disabled provider testing, and sanitization tests (24 tests) | Testing, API |
-| `tests/test_dashboard.py` | Web Dashboard routing, shell, navigation, provider probe, operational state badges, unconfigured guidance, catalog explorer, routing profiles, and diagnostics inspector tests (34 tests) | Testing, Frontend |
+| `tests/test_management_api.py` | Management `/api` endpoints, auth, operational states, disabled provider testing, events API, and sanitization tests (25 tests) | Testing, API |
+| `tests/test_dashboard.py` | Web Dashboard routing, shell, navigation, provider probe, operational state badges, unconfigured guidance, catalog explorer, routing profiles, diagnostics inspector, and Usage & Events tests (35 tests) | Testing, Frontend |
 | `tests/test_catalog.py` | Model Catalog aggregation, fault isolation, and filtering tests (10 tests) | Testing, catalog |
 | `tests/test_credentials.py` | Hermetic tests for feature-flagged `CredentialStore`, fake keyring, and zero SQLite/API secret leakage (4 tests) | Testing, Security |
 | `tests/test_persistence.py` | SQLite v1/v2 schema, startup restoration, `RequestEventRepository`, concurrency tests (15 tests) | Testing, persistence |
 | `tests/test_pricing.py` | Versioned price table, simulated cost math, and unknown-price/token `None` tests (3 tests) | Testing, Cost |
+| `tests/test_request_events.py` | Hermetic no-prompt-persistence DB enforcement, secret redaction, pagination/filters, and unknown token/price `None` tests (3 tests) | Testing, Security, Persistence |
 | `tests/test_health.py` | Health endpoint tests (3 tests) | Testing, API |
 | `tests/test_auth.py` | Auth rejection and success tests (6 tests) | Testing, security |
 | `tests/test_logging.py` | Secret redaction tests (9 tests) | Testing, security |

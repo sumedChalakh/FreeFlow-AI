@@ -1,7 +1,7 @@
 # Testing strategy
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Status:** Active hermetic test suite (`tests/`). 383 tests passing across 25 test modules using `pytest` and `httpx.MockTransport` (zero live provider calls or external network dependencies).
+**Last updated:** 2026-12-16T19:12:59+05:30  
+**Status:** Active hermetic test suite (`tests/`). 411 tests passing across 28 test modules using `pytest` and `httpx.MockTransport` (zero live provider calls or external network dependencies).
 
 Do not mark tests passed unless they were executed. If they cannot run, record the reason.
 
@@ -54,8 +54,10 @@ Cover at least:
 
 - Invalid auth on protected routes.
 - Oversized payload (when limits exist).
-- Migration apply on empty and existing DB.
+- Migration apply on empty and existing DB (`v1 -> v2`).
 - Capability mismatch 4xx.
+- **No-prompt-persistence check (`tests/test_request_events.py`):** Sends sentinel prompt, system message, assistant response, and secret tokens through non-streaming and SSE streaming completions and asserts zero sentinel matches across all SQLite tables (`SELECT *`) and `GET /api/events`.
+- **Unknown tokens & unknown model prices (`tests/test_request_events.py`, `tests/test_pricing.py`):** Asserts SQL `NULL` / JSON `null` (`None`), never `0.0`.
 
 ---
 

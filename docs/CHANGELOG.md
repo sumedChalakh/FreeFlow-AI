@@ -1,8 +1,23 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:09:54+05:30  
+**Last updated:** 2026-12-16T19:12:59+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:12:59+05:30 — Phase 12 (`P12-T4`): No-Prompt-Persistence, Redaction, Pagination & Unknown-Token Tests
+
+**Summary:** Added hermetic end-to-end integration tests (`tests/test_request_events.py`) verifying that sentinel prompt text, system messages, assistant replies, upstream keys, and Bearer tokens never reach any SQLite table or `GET /api/events` across non-streaming, SSE streaming, and failed routing paths; verifying unknown tokens and unknown model prices stay `NULL` (`None`) rather than `0.0`; and verifying combined query filtering + pagination. Also tightened pre-execution routing failure event persistence in `backend/api/routes.py` using a `sink_called` guard.
+
+**Changed areas / files:**
+- Created `tests/test_request_events.py`: Added 3 comprehensive privacy, unknown-token/price, and pagination/filter integration tests.
+- Modified `backend/api/routes.py`: Replaced `provider_id` check with `sink_called` guard so pre-execution routing errors (`ModelNotFoundError`, `UnsupportedCapabilityError`, cooldown exhaustion) consistently persist failure metadata without double-recording.
+- Updated `docs/TESTING_STRATEGY.md`, `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Pre-execution routing failures (e.g., unknown model 404s) now appear consistently in `GET /api/events` and Usage & Events while remaining strictly metadata-only.
+
+**Technical impact:** Completes Phase 12 (`P12-T1`–`P12-T4`) with 411 passing hermetic tests; paused at Phase 12 exit gate for owner review before Phase 13.
 
 ---
 

@@ -1,8 +1,22 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:09:54+05:30  
+**Last updated:** 2026-12-16T19:12:59+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:12:59+05:30 — Phase 12 (`P12-T4`): No-Prompt-Persistence Tests & Phase 12 Gate
+
+- **Start:** 2026-12-16T19:10:00+05:30
+- **End:** 2026-12-16T19:12:59+05:30
+- **Objective:** Implement `P12-T4` privacy/redaction/pagination/unknown-token test suite, finish Phase 12 exit-gate documentation updates, and stop for owner review before Phase 13.
+- **Changes:**
+  - `tests/test_request_events.py`: Added 3 hermetic end-to-end integration tests scanning all SQLite tables (`SELECT *`) and `GET /api/events` JSON for forbidden prompt/response/secret sentinels across sync, SSE streaming, and 404 routing errors; checking `NULL` preservation for `mock-no-usage` and unpriced models; and testing pagination + combined filters.
+  - `backend/api/routes.py`: Used `sink_called` guard so pre-execution routing errors (`ModelNotFoundError`, `UnsupportedCapabilityError`) persist metadata cleanly on failure.
+  - Updated `docs/TESTING_STRATEGY.md`, `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (411 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (201 files formatted), `uv run mypy backend scripts` (48 source files clean).
+- **Next Action:** Stop and deliver Phase 12 review report (including required `.env` keys and smoke-test command before Phase 13) and await owner go-ahead for offline Phase 13 (`P13-T1`, `P13-T2`, `P13-T5`, and mock/Ollama-tested `P13-T4`).
 
 ---
 

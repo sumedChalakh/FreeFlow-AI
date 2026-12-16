@@ -262,7 +262,11 @@ async def create_chat_completion(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    sink_called = False
+
     def _sink(ev: RoutingDecisionEvent) -> None:
+        nonlocal sink_called
+        sink_called = True
         _persist_request_event(event_repo, ev, price_table=price_table)
 
     try:
@@ -273,7 +277,7 @@ async def create_chat_completion(
             event_sink=_sink,
         )
     except ProviderError as exc:
-        if not exc.provider_id or exc.provider_id == "routing":
+        if not sink_called:
             _persist_request_event(
                 event_repo,
                 RoutingDecisionEvent(
