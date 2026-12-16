@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "seed": 42,
+  "ratios": {
+    "train": 0.7,
+    "dev": 0.15,
+    "test": 0.15
+  },
+  "total_items": 25,
+  "split_counts": {
+    "train": 15,
+    "dev": 5,
+    "test": 5
+  },
+  "task_counts_by_split": {
+    "train": {
+      "classification": 3,
+      "code": 3,
+      "extraction": 3,
+      "instruction_following": 3,
+      "math": 3
+    },
+    "dev": {
+      "classification": 1,
+      "code": 1,
+      "extraction": 1,
+      "instruction_following": 1,
+      "math": 1
+    },
+    "test": {
+      "classification": 1,
+      "code": 1,
+      "extraction": 1,
+      "instruction_following": 1,
+      "math": 1
+    }
+  },
+  "sha256": {
+    "train": "f93d1529af0df1d5604d96a5e2140a302dd9920c97b9bc54e45177562af756e3",
+    "dev": "7ef26da64eff813e6793375d64bfcf3c90031f01d02430b136d1c53d760fcd9e",
+    "test": "0408dd19a3b1053c9afe5e0ad8659469f001423ee65160a2cef77171639b5b1b"
+  },
+  "created_at": "2026-12-16T13:58:01Z"
+}

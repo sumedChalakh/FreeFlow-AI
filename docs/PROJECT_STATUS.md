@@ -1,10 +1,10 @@
 # Project status
 
-> **How to resume:** Phase 13 offline in progress | Last completed: `P13-T1` | Next task: `P13-T2` | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & `P13-T3` prompt-set sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
+> **How to resume:** Phase 13 offline in progress | Last completed: `P13-T2` | Next task: `P13-T5` | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & `P13-T3` prompt-set sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
 
-**Last updated:** 2026-12-16T19:26:08+05:30  
-**Current milestone:** Phase 13 offline in progress (`P13-T1` verified with 414 passing hermetic tests across 50 source files).  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:26:08+05:30`
+**Last updated:** 2026-12-16T19:28:29+05:30  
+**Current milestone:** Phase 13 offline in progress (`P13-T1`–`P13-T2` verified with 418 passing hermetic tests across 52 source files).  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:28:29+05:30`
 
 ---
 
@@ -15,7 +15,7 @@
 | Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 414 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (211 files), `mypy backend scripts eval` clean (50 source files) |
+| Tests | 418 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (214 files), `mypy backend scripts eval` clean (52 source files) |
 | License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
 | Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
@@ -188,6 +188,7 @@
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
 - **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
+- **Deterministic Frozen Splits & Manifest (`P13-T2`):** Implemented `eval/splits.py` (group-stratified 70/15/15 splitter with `seed=42`, OS-independent LF JSONL output, SHA-256 `manifest.json` generation, and `verify_manifest`/`load_and_verify_split` tamper checks) plus `eval/offline_seed.py` materializing the 25-item MIT offline seed (`data/eval_offline_seed/`, 15 train / 5 dev / 5 test) for offline verification while `P13-T3` sizing remains blocked on hosted `.env` keys; verified with 4 tests in `tests/test_eval_splits.py`.
 - **Task Families, Data Cards & Eval Schema (`P13-T1`):** Selected 5 deterministically verifiable task families (`math`, `code`, `classification`, `instruction_following`, `extraction`), verified permissive upstream licenses & split sizes, and created `docs/DATA_CARDS/` (`README.md`, `gsm8k.md` [MIT], `mbpp_sanitized.md` [CC-BY-4.0], `banking77.md` [CC-BY-4.0], `ifeval.md` [Apache-2.0], `structured_extraction_v1.md` [MIT]) plus canonical `EvalItem` schema in `eval/schema.py` and tests in `tests/test_eval_schema.py`.
 - **Phase 13 Protocol & Local-Model Cost Rule:** Created [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md) (verifiable task families, frozen split/anti-leakage policy, live-discovery collector protocol, local-vs-hosted cost breakout rule, baselines, and bootstrap CI rules) and codified the local-model zero-API-cost policy in [`DATA_MODEL.md`](DATA_MODEL.md), `config/prices.json` (`local_zero_api_cost_providers`), and `backend/db/pricing.py` (local `ollama:*` incurs `$0.00` hosted API cost only when tokens are known, hardware/electricity excluded, and must be reported separately from hosted simulated API cost).
 - **Request Events Privacy, Redaction & Unknown-Token Tests (`P12-T4`):** Added `tests/test_request_events.py` (3 hermetic end-to-end integration tests against real SQLite + `RequestEventRepository` + `PriceTable`) enforcing that sentinel prompt text, system messages, assistant replies, upstream keys, and Bearer tokens never reach any SQLite table or `GET /api/events` across non-streaming, SSE streaming, and failed routing requests; verifying unknown tokens (`mock:mock-no-usage`) and unlisted model prices (`mock:mock-chat-v1`) persist as SQL `NULL` / JSON `null` (`None`), never `0.0`; and verifying combined query filtering + pagination. Also hardened `backend/api/routes.py` (`sink_called` guard) so pre-execution routing errors (`ModelNotFoundError`, `UnsupportedCapabilityError`, etc.) are persisted cleanly.
@@ -228,14 +229,14 @@
 
 ## Latest test status
 
-**Run on 2026-12-16T19:26:08+05:30 (`P13-T1`):**
+**Run on 2026-12-16T19:28:29+05:30 (`P13-T2`):**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest -q` | 414 passed (exit 0) |
+| pytest | `uv run pytest -q` | 418 passed (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
-| ruff format | `uv run ruff format --check .` | 211 files already formatted (exit 0) |
-| mypy | `uv run mypy backend scripts eval` | Success: no issues found in 50 source files (exit 0) |
+| ruff format | `uv run ruff format --check .` | 214 files already formatted (exit 0) |
+| mypy | `uv run mypy backend scripts eval` | Success: no issues found in 52 source files (exit 0) |
 
 ---
 
@@ -250,9 +251,9 @@ Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 
 ## Next 1–3 recommended tasks
 
-1. `P13-T2`: Deterministic stratified split builder & SHA-256 frozen split manifest (`eval/splits.py`).
-2. `P13-T5`: Deterministic verifiers for all 5 task families + adversarial unit tests (`eval/verifiers.py`).
-3. `P13-T4`: Resumable live-discovery collector tested with mocks & local Ollama (`eval/collector.py`). (`P13-T3` sizing remains blocked on `.env` API keys.)
+1. `P13-T5`: Deterministic verifiers for all 5 task families + adversarial unit tests (`eval/verifiers.py`).
+2. `P13-T4`: Resumable live-discovery collector tested with mocks & local Ollama (`eval/collector.py`).
+3. Stop after offline Phase 13 tasks (`P13-T3` sizing remains blocked until local `.env` API keys and real quota checks).
 
 ---
 

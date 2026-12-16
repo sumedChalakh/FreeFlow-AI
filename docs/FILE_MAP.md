@@ -1,6 +1,6 @@
 # File map
 
-**Last updated:** 2026-12-16T19:26:08+05:30  
+**Last updated:** 2026-12-16T19:28:29+05:30  
 **Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite v2 persistence (`request_events` + pricing), Management API (`/api/events`), Web Dashboard (`backend/dashboard/`, Usage & Events `#events`), 411 hermetic tests across 28 modules, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
@@ -115,9 +115,13 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `docs/DATA_CARDS/banking77.md` | Data card for `PolyAI/banking77` (`classification`, CC-BY-4.0) | Evaluation, Data |
 | `docs/DATA_CARDS/ifeval.md` | Data card for `google/IFEval` (`instruction_following`, Apache-2.0) | Evaluation, Data |
 | `docs/DATA_CARDS/structured_extraction_v1.md` | Data card for `freeflow-extraction-v1` (`extraction`, MIT) | Evaluation, Data |
+| `data/eval_offline_seed/` | Frozen 25-item MIT offline seed (`train.jsonl`, `dev.jsonl`, `test.jsonl`, `manifest.json` with SHA-256 hashes) | Evaluation, Data |
 | `eval/__init__.py` | Evaluation package init | Evaluation |
+| `eval/offline_seed.py` | Deterministic 25-item MIT seed generator and manifest materializer (`P13-T2`) | Evaluation, Data |
 | `eval/schema.py` | Canonical `EvalItem`, `TaskFamily`, and `SplitName` Pydantic models (`P13-T1`) | Evaluation, Data |
+| `eval/splits.py` | Deterministic group-stratified 70/15/15 splitter and SHA-256 manifest verifier (`P13-T2`) | Evaluation, Data |
 | `tests/test_eval_schema.py` | Data-card presence and `EvalItem` validation/hash tests (2 tests) | Testing, Evaluation |
+| `tests/test_eval_splits.py` | Split determinism, group isolation, tamper detection, and seed manifest tests (4 tests) | Testing, Evaluation |
 | `docs/API_SPECIFICATION.md` | Proposed HTTP API | API |
 | `docs/MODEL_CATALOG.md` | Catalog rules | Catalog |
 | `docs/ROUTING_AND_FAILOVER.md` | Router policy | Routing |

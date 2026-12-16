@@ -1,8 +1,25 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:26:08+05:30  
+**Last updated:** 2026-12-16T19:28:29+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:28:29+05:30 — Phase 13 (`P13-T2`): Frozen Stratified Splits & SHA-256 Manifest Verification
+
+**Summary:** Implemented `eval/splits.py` (deterministic group-stratified 70/15/15 splitter with fixed `seed=42`, LF JSONL persistence, and SHA-256 tamper detection via `verify_manifest` / `load_and_verify_split`) and `eval/offline_seed.py`, freezing the 25-item MIT offline seed splits (`15 train / 5 dev / 5 test`) into `data/eval_offline_seed/`. Left `P13-T3` full prompt-set sizing blocked on owner `.env` API keys.
+
+**Changed areas / files:**
+- Created `eval/splits.py`: `SplitRatios`, `SplitManifest`, `assign_splits`, `freeze_splits`, `verify_manifest`, `load_and_verify_split`.
+- Created `eval/offline_seed.py` and generated `data/eval_offline_seed/{train.jsonl,dev.jsonl,test.jsonl,manifest.json}`.
+- Modified `.gitignore`: Track `data/eval_offline_seed/` while continuing to ignore runtime/large `data/*` artifacts.
+- Created `tests/test_eval_splits.py`: Added 4 tests covering determinism, `group_id` split disjointness, SHA-256 tamper rejection, and committed seed integrity.
+- Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Evaluation splits cannot silently drift across runs; any edit to `test.jsonl` triggers a hash mismatch failure.
+
+**Technical impact:** Reusable split/freeze infrastructure ready for `P13-T3` once live hosted quotas are verified.
 
 ---
 

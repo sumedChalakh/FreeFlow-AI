@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:26:08+05:30  
+**Last updated:** 2026-12-16T19:28:29+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:28:29+05:30 — Phase 13 (`P13-T2`): Frozen Stratified Splits & SHA-256 Manifest
+
+- **Start:** 2026-12-16T19:26:15+05:30
+- **End:** 2026-12-16T19:28:29+05:30
+- **Objective:** Implement `P13-T2` deterministic stratified train/dev/test splitter with fixed seed (`42`) and SHA-256 frozen split verification, materialized on a 25-item MIT offline seed while leaving `P13-T3` sizing blocked on `.env` keys.
+- **Changes:**
+  - `eval/splits.py`: Implemented `SplitRatios`, `SplitManifest`, `assign_splits`, `freeze_splits`, `verify_manifest`, and `load_and_verify_split`.
+  - `eval/offline_seed.py` & `data/eval_offline_seed/`: Created 25 deterministic offline seed items (5 per task family) and froze `15 train / 5 dev / 5 test` splits with SHA-256 hashes.
+  - `.gitignore`: Scoped `data/*` ignore so `data/eval_offline_seed/` stays tracked in Git.
+  - `tests/test_eval_splits.py`: Added 4 hermetic tests for determinism, group isolation, SHA-256 tamper detection, and committed manifest validation.
+  - Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (418 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (214 files formatted), `uv run mypy backend scripts eval` (52 source files clean).
+- **Next Action:** Implement `P13-T5` (deterministic verifiers for all 5 task families + adversarial unit tests).
 
 ---
 
