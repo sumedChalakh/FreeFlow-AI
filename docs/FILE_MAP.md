@@ -1,6 +1,6 @@
 # File map
 
-**Last updated:** 2026-12-16T19:24:14+05:30  
+**Last updated:** 2026-12-16T19:26:08+05:30  
 **Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite v2 persistence (`request_events` + pricing), Management API (`/api/events`), Web Dashboard (`backend/dashboard/`, Usage & Events `#events`), 411 hermetic tests across 28 modules, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
@@ -109,6 +109,15 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `docs/ARCHITECTURE.md` | System design | Architecture |
 | `docs/DATA_MODEL.md` | SQLite design | Data |
 | `docs/EVALUATION_PROTOCOL.md` | Frozen splits, task families, local-vs-hosted cost rule, collector protocol, baselines | Evaluation |
+| `docs/DATA_CARDS/README.md` | Index of verified Phase 13 datasets (`P13-T1`) | Evaluation, Data |
+| `docs/DATA_CARDS/gsm8k.md` | Data card for `openai/gsm8k` (`math`, MIT) | Evaluation, Data |
+| `docs/DATA_CARDS/mbpp_sanitized.md` | Data card for `google-research-datasets/mbpp` `sanitized` (`code`, CC-BY-4.0) | Evaluation, Data |
+| `docs/DATA_CARDS/banking77.md` | Data card for `PolyAI/banking77` (`classification`, CC-BY-4.0) | Evaluation, Data |
+| `docs/DATA_CARDS/ifeval.md` | Data card for `google/IFEval` (`instruction_following`, Apache-2.0) | Evaluation, Data |
+| `docs/DATA_CARDS/structured_extraction_v1.md` | Data card for `freeflow-extraction-v1` (`extraction`, MIT) | Evaluation, Data |
+| `eval/__init__.py` | Evaluation package init | Evaluation |
+| `eval/schema.py` | Canonical `EvalItem`, `TaskFamily`, and `SplitName` Pydantic models (`P13-T1`) | Evaluation, Data |
+| `tests/test_eval_schema.py` | Data-card presence and `EvalItem` validation/hash tests (2 tests) | Testing, Evaluation |
 | `docs/API_SPECIFICATION.md` | Proposed HTTP API | API |
 | `docs/MODEL_CATALOG.md` | Catalog rules | Catalog |
 | `docs/ROUTING_AND_FAILOVER.md` | Router policy | Routing |
@@ -136,7 +145,6 @@ Update this file whenever files or folders are added, removed, moved, or change 
 
 | Path | Responsibility | Phase |
 |---|---|---|
-| `docs/DATA_CARDS/` | Per-dataset source, license, size, split, known issues | P13 |
 | `docs/ROUTER_DESIGN.md` | Learned router features, labels, policy, shadow mode | P14 |
 | `docs/RESULTS/` | Script-generated evaluation outputs only | P15 |
 | `docs/GUARDRAILS.md` | Threat model, input/output checks, context budgeting | P16 |

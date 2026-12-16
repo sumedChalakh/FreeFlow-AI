@@ -1,8 +1,23 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:24:14+05:30  
+**Last updated:** 2026-12-16T19:26:08+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:26:08+05:30 — Phase 13 (`P13-T1`): Task Families, Data Cards & `EvalItem` Schema
+
+- **Start:** 2026-12-16T19:24:20+05:30
+- **End:** 2026-12-16T19:26:08+05:30
+- **Objective:** Implement `P13-T1`: select 5 verifiable task families, verify dataset licenses and split sizes, write `docs/DATA_CARDS/`, and define canonical `EvalItem` schema (`eval/schema.py`).
+- **Changes:**
+  - `docs/DATA_CARDS/`: Created `README.md`, `gsm8k.md` (`openai/gsm8k`, MIT), `mbpp_sanitized.md` (`google-research-datasets/mbpp` `sanitized`, CC-BY-4.0), `banking77.md` (`PolyAI/banking77`, CC-BY-4.0), `ifeval.md` (`google/IFEval`, Apache-2.0), and `structured_extraction_v1.md` (`freeflow-extraction-v1`, MIT). Intentionally excluded `ag_news` due to `unknown`/non-commercial license metadata.
+  - `eval/__init__.py`, `eval/schema.py`: Added `EvalItem`, `TaskFamily`, `SplitName`, `prompt_sha256()`.
+  - `tests/test_eval_schema.py`: Added 2 schema & data-card tests.
+  - Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (414 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (211 files formatted), `uv run mypy backend scripts eval` (50 source files clean).
+- **Next Action:** Implement `P13-T2` (frozen train/dev/test splits with fixed seed and SHA-256 manifest verification).
 
 ---
 

@@ -1,8 +1,24 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:24:14+05:30  
+**Last updated:** 2026-12-16T19:26:08+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:26:08+05:30 — Phase 13 (`P13-T1`): Verified Task Families, Data Cards & `EvalItem` Schema
+
+**Summary:** Selected 5 deterministically verifiable task families (`math`, `code`, `classification`, `instruction_following`, `extraction`), verified upstream dataset licenses & sizes (avoiding `ag_news` due to unknown/non-commercial metadata), created per-dataset data cards in `docs/DATA_CARDS/`, and added the `eval/` package (`eval/schema.py`) with `EvalItem` validation and deterministic prompt hashing.
+
+**Changed areas / files:**
+- Created `docs/DATA_CARDS/README.md`, `gsm8k.md` (MIT), `mbpp_sanitized.md` (CC-BY-4.0), `banking77.md` (CC-BY-4.0), `ifeval.md` (Apache-2.0), `structured_extraction_v1.md` (MIT).
+- Created `eval/__init__.py`, `eval/schema.py`: Added `TaskFamily`, `SplitName`, `EvalItem` (`extra="forbid"`), and `prompt_sha256()`.
+- Created `tests/test_eval_schema.py`: Added 2 tests verifying data-card completeness and schema validation/hash determinism.
+- Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Evaluation benchmark choices and license provenance are documented before assembling or collecting prompt splits.
+
+**Technical impact:** `eval/` package established and typed cleanly under `mypy backend scripts eval`.
 
 ---
 
