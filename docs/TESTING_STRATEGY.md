@@ -1,7 +1,7 @@
 # Testing strategy
 
-**Last updated:** 2026-10-29T15:14:00+05:30  
-**Status:** Planned. **No tests have been run.** There is no test runner in the repository.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Active hermetic test suite (`tests/`). 383 tests passing across 25 test modules using `pytest` and `httpx.MockTransport` (zero live provider calls or external network dependencies).
 
 Do not mark tests passed unless they were executed. If they cannot run, record the reason.
 
@@ -59,14 +59,14 @@ Cover at least:
 
 ---
 
-## Quality commands (proposed, not available yet)
+## Quality commands (verified)
 
-Once Phase 1 exists, document exact commands in `DEVELOPMENT_SETUP.md`. Likely:
+Documented in [`DEVELOPMENT_SETUP.md`](DEVELOPMENT_SETUP.md) and enforced in `.github/workflows/ci.yml`:
 
-- Backend: `pytest`, `ruff`, `mypy` (if adopted).
-- Frontend: `npm test`, `npm run lint`, `npm run build`.
-
-This baseline did **not** install those tools.
+- Tests: `uv run pytest`
+- Lint: `uv run ruff check .`
+- Format check: `uv run ruff format --check .`
+- Type check: `uv run mypy backend` (or `uv run mypy .`)
 
 ---
 

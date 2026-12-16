@@ -1,7 +1,7 @@
 # Model catalog
 
-**Last updated:** 2026-10-31T22:30:00+05:30  
-**Status:** Unified in-memory Model Catalog service (`backend/catalog/`) implemented and verified. Models identified unambiguously by composite IDs (`<provider_id>:<model_id>`). SQLite persistence pending.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Unified Model Catalog service (`backend/catalog/`) and SQLite persistence (`backend/db/`) implemented and verified. Models identified unambiguously by composite IDs (`<provider_id>:<model_id>`) with `is_curated` and `is_stale` provenance tracking.
 
 ---
 
@@ -29,10 +29,10 @@ Use official APIs only. Do not scrape HTML or undocumented endpoints when an off
 |---|---|---|---|
 | Mock adapter | Fixture models | **Verified** | Tests only |
 | Ollama list API (`/api/tags`) | Local inventory | **Verified** | Marked `is_local=True` |
-| Hosted list-models APIs | Hosted catalog | Planned Phase 3 | Per adapter, after official-docs check |
-| Manual entry | Custom compatible endpoint | Planned Phase 4 | User-supplied; capabilities often unknown |
+| Hosted list-models / curated catalogs | Hosted catalog | **Implemented (mock-tested)** | Marked `is_curated=True` when static; live verification pending `OQ-004` (`P11-T2`) |
+| Generic OpenAI-compat endpoint | Custom compatible endpoint | Planned (`P11-T1`) | Capabilities unknown unless configured |
 
-First hosted sources are **not chosen** (OQ-004). When chosen, this table gets official documentation URLs.
+Primary hosted free-tier targets remain open (`OQ-004`). Official documentation URLs and verification dates will be recorded in `PROVIDER_INTEGRATIONS.md` during `P11-T2`.
 
 ---
 

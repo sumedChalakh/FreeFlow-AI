@@ -1,7 +1,7 @@
 # Routing and failover
 
-**Last updated:** 2026-10-31T22:56:00+05:30  
-**Status:** Implemented and verified in `backend/routing/` (`RoutingEngine`, `ModelResolver`, `CooldownTracker`, `RoutingDecisionEvent`). 79 tests passing.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Implemented and verified in `backend/routing/` (`RoutingEngine`, `ModelResolver`, `CooldownTracker`, `RoutingDecisionEvent`), including provider routability filtering (`is_provider_routable`), timeout propagation, and exception containment. Covered by `tests/test_routing.py` and `tests/test_reliability_and_security.py`. Learned router integration planned in Phase 14.
 
 The gateway cannot promise a fixed quantity of free tokens. Routing only chooses among **eligible** deployments the user configured.
 
@@ -80,10 +80,8 @@ Use exponential backoff with jitter. **Never retry forever.** `max_attempts` on 
 
 ## Streaming
 
-- Non-streaming ships first.
-- If a streamed response has begun, do **not** switch providers in a way that duplicates output.
-- Disconnect before first token: may retry if policy allows.
-- Design of streaming failover is a Phase 6/5 follow-up, not an implicit behavior.
+- Non-streaming is implemented and tested. Streaming (`stream=True`) is currently rejected with HTTP 400 and scheduled for `P11-T3`.
+- Once `P11-T3` lands: if a streamed response has emitted its first token, do **not** switch providers (avoid duplicate/corrupted output); failover is permitted only before the first token.
 
 ---
 

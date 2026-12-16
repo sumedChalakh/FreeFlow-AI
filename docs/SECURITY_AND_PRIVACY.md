@@ -1,7 +1,7 @@
 # Security and privacy
 
-**Last updated:** 2026-10-29T15:14:00+05:30  
-**Status:** Design and policy. No security tests have been run because no application exists.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Local-first security controls implemented and verified (`tests/test_auth.py`, `tests/test_logging.py`, `tests/test_reliability_and_security.py`, `tests/test_provider_auth.py`). Public multi-user deployment security design drafted in `docs/decisions/ADR-0002-public-multi-user-deployment.md` (Phase 18).
 
 ---
 
@@ -55,9 +55,9 @@ Dashboard should be served from the same origin as the API when practical (FastA
 ## Credential storage and redaction
 
 - No plaintext API keys in SQLite columns.
-- OS credential store or DPAPI-backed encryption (OQ-005). If unimplemented, disable save.
-- Logs: redact `Bearer`, `api_key`, `Authorization`, `sk-` like patterns conservatively without turning logs useless.
-- GET responses: `has_credential` boolean only.
+- Per owner decision `OQ-005` (`2026-12-16`): Windows `keyring` (OS Credential Manager) is approved as **disabled by default** (`P11-T4`); environment-only credentials remain the active default.
+- Logs: `SecretRedactor` and `sanitize_error()` redact `Bearer`, `api_key`, `token`, `password`, `secret`, and raw filesystem paths.
+- GET responses: `has_credential` boolean only; secrets are wrapped in `SecretStr`.
 
 ---
 

@@ -1,7 +1,7 @@
 # Provider integrations
 
-**Last updated:** 2026-10-31T22:20:00+05:30  
-**Status:** Provider adapter interface (`backend/providers/base.py`), error hierarchy (`backend/providers/errors.py`), mock adapter (`backend/providers/mock.py`), and Ollama adapter (`backend/providers/ollama.py`) implemented and verified. Hosted adapters pending (Phase 3).
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Provider adapter interface (`backend/providers/base.py`), auth strategies (`backend/providers/auth.py`), `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`), `ProviderFactory` (`backend/providers/factory.py`), local `ollama`, `mock`, and 9 hosted adapters implemented and verified with hermetic mocks. Hosted adapters are **mock-tested, not live-verified** pending `OQ-004` primary provider selection and manual smoke tests (`P11-T2`).
 
 ---
 
@@ -39,15 +39,23 @@ Do not modify core routing `if provider == ...` trees for each vendor.
 
 ---
 
-## Planned first adapters
+## Registered adapters
 
-| Adapter | Priority | Official docs | Status |
+| Adapter | Scope / Base URL | Auth / Env vars | Verification status |
 |---|---|---|---|
-| `mock` | Tests | N/A (fixtures in `backend/providers/mock.py`) | **Implemented & verified** (Phase 2) |
-| `ollama` | Local MVP | [Ollama API](https://github.com/ollama/ollama/blob/main/docs/api.md) — local endpoints `/api/tags`, `/api/chat` | **Implemented & verified** (Phase 2) |
-| Hosted A, B | MVP target of two hosted | TBD after owner credentials and current official docs | Not chosen |
+| `mock` | Hermetic test fixtures (`backend/providers/mock.py`) | `NoAuth` | **Implemented & mock-tested** (tests only) |
+| `ollama` | Local runtime (`http://127.0.0.1:11434`, `/api/tags`, `/api/chat`) | `NoAuth` or optional Bearer (`FREEFLOW_OLLAMA_API_KEY`) | **Implemented & mock-tested** (local runtime supported) |
+| `openai` | `https://api.openai.com/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_OPENAI_API_KEY`, `OPENAI_API_KEY`) | **Mock-tested, not live-verified** |
+| `groq` | `https://api.groq.com/openai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_GROQ_API_KEY`, `GROQ_API_KEY`) | **Mock-tested, not live-verified** |
+| `mistral` | `https://api.mistral.ai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_MISTRAL_API_KEY`, `MISTRAL_API_KEY`) | **Mock-tested, not live-verified** |
+| `anthropic` | `https://api.anthropic.com/v1` (native Messages API `/messages`, `/models`) | Header `x-api-key` (`FREEFLOW_ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY`) | **Mock-tested, not live-verified** |
+| `gemini` | `https://generativelanguage.googleapis.com/v1beta` (native `:generateContent`, `/models`) | Header `x-goog-api-key` (`FREEFLOW_GEMINI_API_KEY`, `FREEFLOW_GOOGLE_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`) | **Mock-tested, not live-verified** |
+| `deepseek` | `https://api.deepseek.com` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_DEEPSEEK_API_KEY`, `DEEPSEEK_API_KEY`) | **Mock-tested, not live-verified** |
+| `openrouter` | `https://openrouter.ai/api/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_OPENROUTER_API_KEY`, `OPENROUTER_API_KEY`) | **Mock-tested, not live-verified** |
+| `together` | `https://api.together.ai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_TOGETHER_API_KEY`, `TOGETHER_API_KEY`) | **Mock-tested, not live-verified** |
+| `perplexity` | `https://api.perplexity.ai` (`/v1/agent`, curated catalog) | Bearer (`FREEFLOW_PERPLEXITY_API_KEY`, `PERPLEXITY_API_KEY`) | **Mock-tested, not live-verified** |
 
-Re-verify URLs and model IDs at implementation time. Do not freeze stale model lists in this document as if they were current.
+> **OQ-004 pending:** Selection of the two primary free-tier hosted providers (`[provider A]` and `[provider B]`) for official-docs limit verification and manual smoke testing (`P11-T2`) awaits owner input. Until smoke-tested, all hosted adapters remain **mock-tested, not live-verified**. Do not freeze model lists or free-tier limits here; record official doc URLs and access dates when verified in `P11-T2`.
 
 ---
 
