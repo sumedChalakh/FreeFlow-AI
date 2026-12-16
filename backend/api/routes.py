@@ -6,6 +6,8 @@ and RoutingEngine.
 """
 
 import json
+import time
+import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -13,12 +15,14 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from backend.catalog.service import ModelCatalog
+from backend.db import RequestEventRecord, RequestEventRepository
 from backend.logger import logger
 from backend.providers.base import ChatCompletionRequest, ChatMessage
 from backend.providers.errors import ProviderError
 from backend.routing.engine import RoutingEngine
+from backend.routing.models import RoutingDecisionEvent
 
-from .deps import get_catalog, get_routing_engine, verify_token
+from .deps import get_catalog, get_event_repo, get_routing_engine, verify_token
 from .models import (
     ChatChoiceOutput,
     ChatCompletionRequestPayload,
@@ -77,6 +81,40 @@ async def list_models(
     return ModelListResponse(data=cards)
 
 
+def _persist_request_event(
+    event_repo: RequestEventRepository | None,
+    event: RoutingDecisionEvent,
+    *,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    outcome_override: str | None = None,
+    latency_override_ms: float | None = None,
+) -> None:
+    """Persist metadata-only request event if repository is configured."""
+    if event_repo is None:
+        return
+    outcome = outcome_override or (
+        "success" if event.success else (event.error_category or "error")
+    )
+    record = RequestEventRecord(
+        request_id=event.request_id,
+        chosen_model=event.selected_composite_id or event.selected_model_id,
+        chosen_provider=event.selected_provider_id,
+        candidate_list=list(event.candidate_list),
+        routing_strategy=event.routing_mode,
+        latency_ms=latency_override_ms if latency_override_ms is not None else event.latency_ms,
+        input_tokens=input_tokens if input_tokens is not None else event.prompt_tokens,
+        output_tokens=output_tokens if output_tokens is not None else event.completion_tokens,
+        outcome_category=outcome,
+        retry_count=max(0, event.attempts - 1),
+        simulated_cost_usd=None,
+    )
+    try:
+        event_repo.save_event(record)
+    except Exception as exc:
+        logger.warning("Failed to persist request_event metadata", error=str(exc))
+
+
 @v1_router.post(
     "/chat/completions",
     response_model=ChatCompletionResponsePayload,
@@ -86,8 +124,11 @@ async def create_chat_completion(
     payload: ChatCompletionRequestPayload,
     _token: str = Depends(verify_token),  # noqa: B008
     engine: RoutingEngine = Depends(get_routing_engine),  # noqa: B008
+    event_repo: RequestEventRepository | None = Depends(get_event_repo),  # noqa: B008
 ) -> ChatCompletionResponsePayload | StreamingResponse:
     """Execute a chat completion, returning JSON or text/event-stream SSE when stream=true."""
+    req_id = uuid.uuid4().hex
+    start_perf = time.perf_counter()
     # Convert API message models to internal ChatMessage domain models
     internal_messages = [
         ChatMessage(
@@ -109,12 +150,32 @@ async def create_chat_completion(
     )
 
     if payload.stream:
-        chunk_iter, _ = await engine.stream_chat(
-            internal_request,
-            target=payload.model,
-        )
+        try:
+            chunk_iter, route_event = await engine.stream_chat(
+                internal_request,
+                target=payload.model,
+                request_id=req_id,
+            )
+        except ProviderError as exc:
+            _persist_request_event(
+                event_repo,
+                RoutingDecisionEvent(
+                    request_id=req_id,
+                    routing_mode="stream",
+                    requested_target=payload.model,
+                    candidate_list=[],
+                    attempts=0,
+                    success=False,
+                    latency_ms=(time.perf_counter() - start_perf) * 1000.0,
+                    error_category=exc.category.value,
+                ),
+            )
+            raise
 
         async def _sse_event_stream() -> AsyncIterator[str]:
+            in_tok: int | None = None
+            out_tok: int | None = None
+            stream_outcome = "success"
             try:
                 async for chunk in chunk_iter:
                     delta: dict[str, Any] = {}
@@ -136,6 +197,8 @@ async def create_chat_completion(
                         ],
                     }
                     if chunk.usage is not None:
+                        in_tok = chunk.usage.prompt_tokens
+                        out_tok = chunk.usage.completion_tokens
                         event_payload["usage"] = {
                             "prompt_tokens": chunk.usage.prompt_tokens,
                             "completion_tokens": chunk.usage.completion_tokens,
@@ -143,6 +206,7 @@ async def create_chat_completion(
                         }
                     yield f"data: {json.dumps(event_payload)}\n\n"
             except ProviderError as exc:
+                stream_outcome = exc.category.value
                 err_payload = {
                     "error": {
                         "message": exc.message,
@@ -152,6 +216,7 @@ async def create_chat_completion(
                 }
                 yield f"data: {json.dumps(err_payload)}\n\n"
             except Exception as exc:
+                stream_outcome = "internal_error"
                 logger.error("Unexpected mid-stream error in SSE generator", error=str(exc))
                 err_payload = {
                     "error": {
@@ -161,6 +226,15 @@ async def create_chat_completion(
                     }
                 }
                 yield f"data: {json.dumps(err_payload)}\n\n"
+            finally:
+                _persist_request_event(
+                    event_repo,
+                    route_event,
+                    input_tokens=in_tok,
+                    output_tokens=out_tok,
+                    outcome_override=stream_outcome,
+                    latency_override_ms=(time.perf_counter() - start_perf) * 1000.0,
+                )
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(
@@ -169,10 +243,32 @@ async def create_chat_completion(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
-    response, _ = await engine.complete_chat(
-        internal_request,
-        target=payload.model,
-    )
+    def _sink(ev: RoutingDecisionEvent) -> None:
+        _persist_request_event(event_repo, ev)
+
+    try:
+        response, _ = await engine.complete_chat(
+            internal_request,
+            target=payload.model,
+            request_id=req_id,
+            event_sink=_sink,
+        )
+    except ProviderError as exc:
+        if not exc.provider_id or exc.provider_id == "routing":
+            _persist_request_event(
+                event_repo,
+                RoutingDecisionEvent(
+                    request_id=req_id,
+                    routing_mode="routing",
+                    requested_target=payload.model,
+                    candidate_list=[],
+                    attempts=0,
+                    success=False,
+                    latency_ms=(time.perf_counter() - start_perf) * 1000.0,
+                    error_category=exc.category.value,
+                ),
+            )
+        raise
 
     choices = [
         ChatChoiceOutput(

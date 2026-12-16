@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T18:49:51+05:30  
+**Last updated:** 2026-12-16T19:00:13+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:00:13+05:30 — Phase 12 (`P12-T1`): Metadata-Only `request_events` Migration
+
+- **Start:** 2026-12-16T18:56:00+05:30
+- **End:** 2026-12-16T19:00:13+05:30
+- **Objective:** Implement `P12-T1`: SQLite v2 migration for `request_events` (metadata and simulated cost only, never prompt/response text), wire `/v1/chat/completions` non-streaming and SSE streaming persistence, add migration/repository tests, and update docs.
+- **Changes:**
+  - `backend/db/schema.py`, `backend/db/repositories.py`, `backend/db/__init__.py`: Added `SCHEMA_V2` (`request_events` + 3 indexes), `_migrate_v2` (`PRAGMA user_version = 2`), `RequestEventRecord`, and `RequestEventRepository`.
+  - `backend/routing/models.py`, `backend/routing/engine.py`: Populated `candidate_list` on `RoutingDecisionEvent` and added `event_sink` on `complete_chat`.
+  - `backend/api/deps.py`, `backend/api/routes.py`, `backend/main.py`: Initialized `app.state.event_repo` and wired `_persist_request_event` for non-streaming and SSE streaming outcomes and early routing failures.
+  - `tests/test_persistence.py`: Updated schema version assertion to 2 and added `test_v1_to_v2_migration_and_request_event_repository`.
+  - Updated `docs/DATA_MODEL.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (403 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (198 files formatted), `uv run mypy backend scripts` (47 source files clean).
+- **Next Action:** Implement `P12-T2` (versioned price table with official pricing URLs and access date; unknown price stays `None`).
 
 ---
 

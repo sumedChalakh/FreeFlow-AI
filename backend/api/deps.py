@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.catalog.service import ModelCatalog, default_catalog
 from backend.config import settings
-from backend.db import DatabaseManager
+from backend.db import DatabaseManager, RequestEventRepository
 from backend.logger import logger
 from backend.providers.registry import ProviderRegistry
 from backend.providers.registry import registry as default_registry
@@ -52,6 +52,14 @@ def get_db_manager(request: Request) -> DatabaseManager | None:
     mgr = getattr(request.app.state, "db_manager", None)
     if isinstance(mgr, DatabaseManager):
         return mgr
+    return None
+
+
+def get_event_repo(request: Request) -> RequestEventRepository | None:
+    """Provide the active RequestEventRepository instance from app state, if initialized."""
+    repo = getattr(request.app.state, "event_repo", None)
+    if isinstance(repo, RequestEventRepository):
+        return repo
     return None
 
 

@@ -5,8 +5,11 @@ and zero persistence of sensitive credentials or prompt contents.
 """
 
 import json
+import secrets
 import time
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.catalog.models import CatalogEntry
 from backend.logger import logger
@@ -14,6 +17,28 @@ from backend.providers.base import ModelCapability, ProviderModel
 from backend.routing.models import RoutingProfile
 
 from .connection import DatabaseManager
+
+
+class RequestEventRecord(BaseModel):
+    """Metadata-only request event stored in SQLite (no prompt or response text)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(default_factory=lambda: secrets.token_hex(8))
+    timestamp: str = Field(
+        default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    )
+    request_id: str | None = None
+    chosen_model: str | None = None
+    chosen_provider: str | None = None
+    candidate_list: list[str] = Field(default_factory=list)
+    routing_strategy: str = Field(..., min_length=1)
+    latency_ms: float = Field(default=0.0, ge=0.0)
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    outcome_category: str = Field(..., min_length=1)
+    retry_count: int = Field(default=0, ge=0)
+    simulated_cost_usd: float | None = None
 
 
 class CatalogRepository:
@@ -301,3 +326,138 @@ class CatalogRepository:
                 )
 
         return profiles
+
+
+class RequestEventRepository:
+    """Manages metadata-only persistence and querying for request_events."""
+
+    def __init__(self, db_manager: DatabaseManager) -> None:
+        self.db = db_manager
+
+    def save_event(self, event: RequestEventRecord) -> None:
+        """Persist a single metadata-only request event."""
+        sql = """
+        INSERT INTO request_events (
+            id, timestamp, request_id, chosen_model, chosen_provider,
+            candidate_list_json, routing_strategy, latency_ms,
+            input_tokens, output_tokens, outcome_category,
+            retry_count, simulated_cost_usd
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        """
+        candidates_json = json.dumps(event.candidate_list)
+        with self.db.write_lock:
+            conn = self.db.get_connection()
+            with conn:
+                conn.execute(
+                    sql,
+                    (
+                        event.id,
+                        event.timestamp,
+                        event.request_id,
+                        event.chosen_model,
+                        event.chosen_provider,
+                        candidates_json,
+                        event.routing_strategy,
+                        event.latency_ms,
+                        event.input_tokens,
+                        event.output_tokens,
+                        event.outcome_category,
+                        event.retry_count,
+                        event.simulated_cost_usd,
+                    ),
+                )
+
+    def list_events(
+        self,
+        *,
+        chosen_model: str | None = None,
+        outcome_category: str | None = None,
+        routing_strategy: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[RequestEventRecord], int]:
+        """List request events newest-first with optional filters and pagination."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if chosen_model:
+            clauses.append("chosen_model = ?")
+            params.append(chosen_model)
+        if outcome_category:
+            clauses.append("outcome_category = ?")
+            params.append(outcome_category)
+        if routing_strategy:
+            clauses.append("routing_strategy = ?")
+            params.append(routing_strategy)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        count_sql = f"SELECT COUNT(*) AS cnt FROM request_events {where_sql};"
+        data_sql = f"""
+        SELECT id, timestamp, request_id, chosen_model, chosen_provider,
+               candidate_list_json, routing_strategy, latency_ms,
+               input_tokens, output_tokens, outcome_category,
+               retry_count, simulated_cost_usd
+        FROM request_events
+        {where_sql}
+        ORDER BY timestamp DESC, rowid DESC
+        LIMIT ? OFFSET ?;
+        """
+
+        with self.db.write_lock:
+            conn = self.db.get_connection()
+            total_row = conn.execute(count_sql, params).fetchone()
+            total = int(total_row["cnt"]) if total_row is not None else 0
+            cursor = conn.execute(data_sql, [*params, limit, offset])
+            items: list[RequestEventRecord] = []
+            for row in cursor.fetchall():
+                try:
+                    cand_list = json.loads(row["candidate_list_json"])
+                    if not isinstance(cand_list, list):
+                        cand_list = []
+                except Exception:
+                    cand_list = []
+                items.append(
+                    RequestEventRecord(
+                        id=row["id"],
+                        timestamp=row["timestamp"],
+                        request_id=row["request_id"],
+                        chosen_model=row["chosen_model"],
+                        chosen_provider=row["chosen_provider"],
+                        candidate_list=[str(c) for c in cand_list],
+                        routing_strategy=row["routing_strategy"],
+                        latency_ms=float(row["latency_ms"]),
+                        input_tokens=row["input_tokens"],
+                        output_tokens=row["output_tokens"],
+                        outcome_category=row["outcome_category"],
+                        retry_count=int(row["retry_count"]),
+                        simulated_cost_usd=row["simulated_cost_usd"],
+                    )
+                )
+        return items, total
+
+    def get_summary(self) -> dict[str, Any]:
+        """Compute aggregate metadata-only counts and simulated cost summary."""
+        sql = """
+        SELECT
+            COUNT(*) AS total_events,
+            SUM(CASE WHEN outcome_category = 'success' THEN 1 ELSE 0 END) AS success_count,
+            SUM(CASE WHEN simulated_cost_usd IS NOT NULL THEN simulated_cost_usd ELSE 0.0 END)
+                AS known_simulated_cost_usd,
+            SUM(CASE WHEN simulated_cost_usd IS NULL THEN 1 ELSE 0 END) AS unknown_cost_count
+        FROM request_events;
+        """
+        with self.db.write_lock:
+            conn = self.db.get_connection()
+            row = conn.execute(sql).fetchone()
+            if row is None:
+                return {
+                    "total_events": 0,
+                    "success_count": 0,
+                    "known_simulated_cost_usd": 0.0,
+                    "unknown_cost_count": 0,
+                }
+            return {
+                "total_events": int(row["total_events"] or 0),
+                "success_count": int(row["success_count"] or 0),
+                "known_simulated_cost_usd": float(row["known_simulated_cost_usd"] or 0.0),
+                "unknown_cost_count": int(row["unknown_cost_count"] or 0),
+            }

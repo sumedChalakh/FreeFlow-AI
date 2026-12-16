@@ -16,7 +16,7 @@ import backend.main as main_module
 from backend.catalog.service import ModelCatalog, default_catalog
 from backend.config import Settings
 from backend.db.connection import DatabaseManager
-from backend.db.repositories import CatalogRepository
+from backend.db.repositories import CatalogRepository, RequestEventRecord, RequestEventRepository
 from backend.main import app
 from backend.providers.base import (
     ChatCompletionRequest,
@@ -66,7 +66,7 @@ class DeterministicMockAdapter(ProviderAdapter):
 
 
 def test_schema_creation_and_version(tmp_path: Path):
-    """Verify SQLite migrations create expected tables and set PRAGMA user_version to 1."""
+    """Verify SQLite migrations create expected tables and set PRAGMA user_version to 2."""
     db_file = str(tmp_path / "test_migration.db")
     db_mgr = DatabaseManager(db_path=db_file)
     db_mgr.initialize()
@@ -75,13 +75,14 @@ def test_schema_creation_and_version(tmp_path: Path):
 
     # Check user_version
     version = conn.execute("PRAGMA user_version;").fetchone()[0]
-    assert version == 1
+    assert version == 2
 
     # Check tables
     cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;")
     table_names = [row[0] for row in cursor.fetchall()]
     assert "catalog_models" in table_names
     assert "providers" in table_names
+    assert "request_events" in table_names
     assert "routing_profiles" in table_names
 
     # Check WAL mode
@@ -652,3 +653,96 @@ def test_database_close_and_resource_cleanup(tmp_path: Path):
 
     with pytest.raises(RuntimeError, match="not been initialized"):
         db_mgr.get_connection()
+
+
+def test_v1_to_v2_migration_and_request_event_repository(tmp_path: Path):
+    """Verify v1->v2 migration and RequestEventRepository metadata/null preservation."""
+    import sqlite3
+
+    from backend.db.schema import SCHEMA_V1
+
+    db_file = str(tmp_path / "test_v1_upgrade.db")
+    raw_conn = sqlite3.connect(db_file)
+    raw_conn.executescript(SCHEMA_V1)
+    raw_conn.execute("PRAGMA user_version = 1;")
+    raw_conn.commit()
+    raw_conn.close()
+
+    db_mgr = DatabaseManager(db_path=db_file)
+    db_mgr.initialize()
+    conn = db_mgr.get_connection()
+
+    assert conn.execute("PRAGMA user_version;").fetchone()[0] == 2
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(request_events);").fetchall()}
+    expected_cols = {
+        "id",
+        "timestamp",
+        "request_id",
+        "chosen_model",
+        "chosen_provider",
+        "candidate_list_json",
+        "routing_strategy",
+        "latency_ms",
+        "input_tokens",
+        "output_tokens",
+        "outcome_category",
+        "retry_count",
+        "simulated_cost_usd",
+    }
+    assert cols == expected_cols
+    assert "prompt" not in cols
+    assert "response" not in cols
+    assert "messages" not in cols
+
+    repo = RequestEventRepository(db_mgr)
+    event_known = RequestEventRecord(
+        id="evt-1",
+        timestamp="2026-12-16T18:50:00+05:30",
+        request_id="req-1",
+        chosen_model="mock/echo-small",
+        chosen_provider="mock",
+        candidate_list=["mock/echo-small", "mock/echo-large"],
+        routing_strategy="balanced",
+        latency_ms=12.5,
+        input_tokens=10,
+        output_tokens=20,
+        outcome_category="success",
+        retry_count=0,
+        simulated_cost_usd=None,
+    )
+    event_unknown = RequestEventRecord(
+        id="evt-2",
+        timestamp="2026-12-16T18:51:00+05:30",
+        request_id="req-2",
+        chosen_model="mock/no-usage",
+        chosen_provider="mock",
+        candidate_list=["mock/no-usage"],
+        routing_strategy="explicit",
+        latency_ms=5.0,
+        input_tokens=None,
+        output_tokens=None,
+        outcome_category="error",
+        retry_count=1,
+        simulated_cost_usd=None,
+    )
+    repo.save_event(event_known)
+    repo.save_event(event_unknown)
+
+    items, total = repo.list_events(limit=10, offset=0)
+    assert total == 2
+    assert [item.id for item in items] == ["evt-2", "evt-1"]
+    assert items[0].input_tokens is None
+    assert items[0].output_tokens is None
+    assert items[0].simulated_cost_usd is None
+    assert items[1].candidate_list == ["mock/echo-small", "mock/echo-large"]
+
+    filtered, filtered_total = repo.list_events(outcome_category="success")
+    assert filtered_total == 1
+    assert filtered[0].id == "evt-1"
+
+    summary = repo.get_summary()
+    assert summary["total_events"] == 2
+    assert summary["success_count"] == 1
+    assert summary["unknown_cost_count"] == 2
+
+    db_mgr.close()

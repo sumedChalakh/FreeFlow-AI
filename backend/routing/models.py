@@ -114,6 +114,10 @@ class RoutingDecisionEvent(BaseModel):
         default=None,
         description="Model ID of the successful deployment",
     )
+    candidate_list: list[str] = Field(
+        default_factory=list,
+        description="Ordered candidate composite IDs considered during routing",
+    )
     attempts: int = Field(
         default=0,
         ge=0,

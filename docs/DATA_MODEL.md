@@ -1,7 +1,7 @@
 # Data model
 
-**Last updated:** 2026-12-16T18:49:51+05:30  
-**Status:** SQLite schema v1 implemented and verified in `backend/db/`. Phase 12+ tables (`request_events`, etc.) remain planned.  
+**Last updated:** 2026-12-16T19:00:13+05:30  
+**Status:** SQLite schema v2 implemented and verified in `backend/db/` (`providers`, `catalog_models`, `routing_profiles`, `request_events`). Phase 12+ price/retention additions remain planned.  
 **Storage engine:** Standard-library SQLite (`sqlite3`) in WAL mode (`PRAGMA journal_mode = WAL`).
 
 Do not store raw API keys in ordinary tables as plaintext. If a secure store is not implemented, keep credential writes disabled.
@@ -10,7 +10,7 @@ Do not persist prompt or response bodies by default.
 
 ---
 
-## Implemented Schema (v1)
+## Implemented Schema (v1–v2)
 
 FreeFlow AI uses SQLite with `PRAGMA user_version` migrations managed by `backend/db/schema.py` and `backend/db/connection.py`.
 
@@ -77,6 +77,32 @@ CREATE TABLE IF NOT EXISTS routing_profiles (
 );
 ```
 
+#### 4. `request_events` (Migration v2, `P12-T1`)
+Operational request metadata and simulated cost only. **Never stores prompt, message, or response text.**
+```sql
+CREATE TABLE IF NOT EXISTS request_events (
+    id TEXT PRIMARY KEY,
+    timestamp TEXT NOT NULL,
+    request_id TEXT,
+    chosen_model TEXT,
+    chosen_provider TEXT,
+    candidate_list_json TEXT NOT NULL,
+    routing_strategy TEXT NOT NULL,
+    latency_ms REAL NOT NULL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    outcome_category TEXT NOT NULL,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    simulated_cost_usd REAL
+);
+CREATE INDEX IF NOT EXISTS idx_request_events_timestamp ON request_events(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_request_events_outcome ON request_events(outcome_category);
+CREATE INDEX IF NOT EXISTS idx_request_events_model ON request_events(chosen_model);
+```
+Notes:
+- `input_tokens`, `output_tokens`, and `simulated_cost_usd` store SQL `NULL` (`None` in Python) when unknown, never `0`.
+- `simulated_cost_usd` population from published pricing is wired in `P12-T2`.
+
 ---
 
 ## Entity relationship (logical)
@@ -96,9 +122,9 @@ Credential material lives in a **credential store**, referenced by `credential_r
 
 ---
 
-## Planned Tables (Phase 12+ and earlier logical design)
+## Planned Tables (Phase 13+ and earlier logical design)
 
-The tables below are **not yet implemented** in `backend/db/schema.py` (schema v1). `request_events` is scheduled for Phase 12 (`P12-T1`).
+The tables below are **not yet implemented** in `backend/db/schema.py` (schema v2). `request_events` is implemented in `backend/db/schema.py` (v2) and `backend/db/repositories.py` (`RequestEventRepository`).
 
 ### `provider_credentials` (logical / `P11-T4`)
 
@@ -175,9 +201,9 @@ Ordered candidates inside a profile.
 
 Unique `(profile_id, priority)`.
 
-### `request_events`
+### `request_events` (earlier logical draft — superseded by Implemented Schema v2 above)
 
-Operational metadata only.
+Operational metadata only (`request_events` is implemented in SQLite v2 as defined above; `failover_occurred` and `decision_json` columns remain reserved for Phase 14 router decision metadata).
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|

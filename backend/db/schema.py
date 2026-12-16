@@ -65,8 +65,40 @@ def _migrate_v1(conn: sqlite3.Connection) -> None:
     logger.info("Executed SQLite migration v1")
 
 
+SCHEMA_V2 = """
+-- Metadata-only request events table (NEVER stores prompt or response text)
+CREATE TABLE IF NOT EXISTS request_events (
+    id TEXT PRIMARY KEY,
+    timestamp TEXT NOT NULL,
+    request_id TEXT,
+    chosen_model TEXT,
+    chosen_provider TEXT,
+    candidate_list_json TEXT NOT NULL,
+    routing_strategy TEXT NOT NULL,
+    latency_ms REAL NOT NULL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    outcome_category TEXT NOT NULL,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    simulated_cost_usd REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_request_events_timestamp ON request_events(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_request_events_outcome ON request_events(outcome_category);
+CREATE INDEX IF NOT EXISTS idx_request_events_model ON request_events(chosen_model);
+"""
+
+
+def _migrate_v2(conn: sqlite3.Connection) -> None:
+    """Execute v2 schema migration adding metadata-only request_events table."""
+    conn.executescript(SCHEMA_V2)
+    conn.execute("PRAGMA user_version = 2;")
+    logger.info("Executed SQLite migration v2")
+
+
 MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _migrate_v1),
+    (2, _migrate_v2),
 ]
 
 

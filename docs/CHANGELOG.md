@@ -1,8 +1,25 @@
 # Changelog
 
-**Last updated:** 2026-12-16T18:49:51+05:30  
+**Last updated:** 2026-12-16T19:00:13+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:00:13+05:30 — Phase 12 (`P12-T1`): Metadata-Only `request_events` SQLite Migration
+
+**Summary:** Upgraded SQLite schema to v2 (`PRAGMA user_version = 2`), adding the `request_events` table and `RequestEventRecord` / `RequestEventRepository` to record per-request routing metadata, token counts (`NULL` when unknown), outcome categories, retries, and `simulated_cost_usd` (`NULL` until `P12-T2` price table wiring) without ever persisting prompt, message, or response text. Wired metadata event emission across non-streaming and SSE streaming paths in `POST /v1/chat/completions`.
+
+**Changed areas / files:**
+- Modified `backend/db/schema.py`, `backend/db/repositories.py`, `backend/db/__init__.py`: Added `SCHEMA_V2` (`request_events` + 3 indexes), `_migrate_v2`, `RequestEventRecord` (`extra="forbid"`), and `RequestEventRepository` (`save_event`, `list_events`, `get_summary`).
+- Modified `backend/routing/models.py`, `backend/routing/engine.py`: Added `candidate_list` to `RoutingDecisionEvent` and optional `event_sink` on `complete_chat`.
+- Modified `backend/api/deps.py`, `backend/api/routes.py`, `backend/main.py`: Initialized `app.state.event_repo` and wired `_persist_request_event` for non-streaming and streaming completions and pre-execution errors.
+- Modified `tests/test_persistence.py`: Updated v2 schema assertion and added `test_v1_to_v2_migration_and_request_event_repository`.
+- Updated `docs/DATA_MODEL.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Requests through `/v1/chat/completions` now record metadata-only operational events into SQLite when initialized.
+
+**Technical impact:** Schema version bumped `1 -> 2`; existing v1 SQLite files upgrade cleanly in place without data loss.
 
 ---
 

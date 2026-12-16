@@ -247,6 +247,7 @@ class RoutingEngine:
                 routing_mode=routing_mode,
                 requested_target=requested_label,
                 profile_name=profile.name if profile else None,
+                candidate_list=[c.composite_id for c in candidates],
                 attempts=0,
                 failover_history=[],
                 success=False,
@@ -270,6 +271,7 @@ class RoutingEngine:
         target: str | None = None,
         profile_name: str | None = None,
         request_id: str | None = None,
+        event_sink: Callable[[RoutingDecisionEvent], None] | None = None,
     ) -> tuple[ChatCompletionResponse, RoutingDecisionEvent]:
         """Execute a chat completion request with intelligent routing and bounded failover.
 
@@ -374,6 +376,7 @@ class RoutingEngine:
                     selected_composite_id=candidate.composite_id,
                     selected_provider_id=candidate.provider_id,
                     selected_model_id=candidate.model_id,
+                    candidate_list=[c.composite_id for c in candidates_to_try],
                     attempts=attempt_number,
                     failover_history=failover_history,
                     success=True,
@@ -391,6 +394,8 @@ class RoutingEngine:
                     attempts=attempt_number,
                     latency_ms=round(total_duration, 2),
                 )
+                if event_sink is not None:
+                    event_sink(event)
                 return response, event
 
             except asyncio.CancelledError:
@@ -494,6 +499,7 @@ class RoutingEngine:
             routing_mode=routing_mode,
             requested_target=requested_label,
             profile_name=profile.name if profile else None,
+            candidate_list=[c.composite_id for c in candidates_to_try],
             attempts=attempt_number,
             failover_history=failover_history,
             success=False,
@@ -501,6 +507,8 @@ class RoutingEngine:
             error_category=final_category,
             error_message=final_message,
         )
+        if event_sink is not None:
+            event_sink(event)
 
         logger.error(
             "Routing failed",
@@ -631,6 +639,7 @@ class RoutingEngine:
                     selected_composite_id=candidate.composite_id,
                     selected_provider_id=candidate.provider_id,
                     selected_model_id=candidate.model_id,
+                    candidate_list=[c.composite_id for c in candidates_to_try],
                     attempts=attempt_number,
                     failover_history=failover_history,
                     success=True,

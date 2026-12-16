@@ -15,7 +15,7 @@ from backend.catalog.service import default_catalog
 from backend.config import settings
 from backend.dashboard import dashboard_router
 from backend.dashboard.routes import STATIC_DIR
-from backend.db import CatalogRepository, DatabaseManager
+from backend.db import CatalogRepository, DatabaseManager, RequestEventRepository
 from backend.logger import logger
 from backend.management import management_router
 from backend.providers.registry import registry as default_registry
@@ -35,6 +35,7 @@ async def lifespan(app: FastAPI):
 
     catalog_repo = CatalogRepository(db_mgr)
     app.state.catalog_repo = catalog_repo
+    app.state.event_repo = RequestEventRepository(db_mgr)
 
     # 2. Centralized provider factory registration (zero network calls on init)
     from backend.providers.credentials import create_credential_store
@@ -73,6 +74,7 @@ async def lifespan(app: FastAPI):
     if isinstance(store, dict):
         store.clear()
     await default_registry.aclose()
+    app.state.event_repo = None
     db_mgr.close()
 
 
