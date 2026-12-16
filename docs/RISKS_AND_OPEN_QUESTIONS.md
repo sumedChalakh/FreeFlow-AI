@@ -1,7 +1,7 @@
 # Risks and open questions
 
-**Last updated:** 2026-10-29T15:14:00+05:30  
-**Status:** Active tracker. Update when items are decided or new risks appear.
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Status:** Active tracker. Updated with `2026-12-16` owner decisions (`OQ-005`, `OQ-009`, deployment ADR-0002) and verified repository state (`OQ-002`, `OQ-003`, `OQ-006`, `OQ-008`, `OQ-010`).
 
 Probability/impact: L/M/H.
 
@@ -11,18 +11,19 @@ Probability/impact: L/M/H.
 
 | ID | Question | Why it matters | Suggested default | Status |
 |---|---|---|---|---|
-| OQ-001 | What license, if any, should the project use? | Publishing, portfolio, contribution | Wait; no LICENSE file until chosen | **Open** |
-| OQ-002 | Initialize Git now, and which remote (GitHub, other, none)? | History, CI, backup | Init locally after docs approval; remote later | **Open** |
-| OQ-003 | Confirm frontend stack (proposed React + TS + Vite) and backend (Python 3.12 + FastAPI)? | Phase 1/7 | Accept proposal | **Open** |
-| OQ-004 | Which two hosted providers first, given current official docs and the owner’s credentials? | Phase 3 | Decide after owner lists keys they already have | **Open** |
-| OQ-005 | Windows credential storage: `keyring` / Credential Manager vs DPAPI-encrypted SQLite vs delay credential persistence? | Security | `keyring` on Windows; disable save until it works | **Open** |
-| OQ-006 | Is `GET /health` unauthenticated? | Local scanners vs information leak | Unauthenticated minimal JSON only | **Open** |
-| OQ-007 | Idempotency keys for `POST /v1/chat/completions`? | Duplicate provider cost | No idempotency in first slice | **Open** |
-| OQ-008 | Python installer: `pip`+`venv` vs `uv`? Node: `npm` vs `pnpm`? | Setup docs | pip+venv and npm unless owner prefers otherwise | **Open** |
-| OQ-009 | Keep the product identifier `FreeFlow AI` / `freeflow-ai`? | Naming | Keep until owner renames | **Open** (provisional name) |
-| OQ-010 | Allow GitHub Actions on a public repo in Phase 1? | Secrets in CI, cost | Defer CI until a remote exists | **Open** |
+| OQ-001 | What license, if any, should the project use? | Publishing, portfolio, contribution | Wait; no LICENSE file until chosen (`[MIT / Apache-2.0 / none yet]`) | **Open** (awaiting owner fill-in) |
+| OQ-002 | Initialize Git now, and which remote (GitHub, other, none)? | History, CI, backup | Git initialized on `main`, remote `origin` configured | **Resolved** |
+| OQ-003 | Confirm frontend stack and backend (Python 3.12 + FastAPI)? | Phase 1/7 | Python 3.12 + FastAPI + zero-CDN HTML/CSS/JS dashboard (`backend/dashboard/`) | **Resolved** |
+| OQ-004 | Which two hosted providers first (`[provider A]` and `[provider B]`), given current official docs and the owner's credentials? | `P11-T2` live verification & smoke test | Wait for owner fill-in; existing 9 adapters remain mock-tested, not live-verified | **Open** (awaiting owner fill-in) |
+| OQ-005 | Windows credential storage: `keyring` / Credential Manager vs DPAPI-encrypted SQLite vs delay credential persistence? | `P11-T4` security | Owner (`2026-12-16`): approve `keyring` on Windows, **off by default**; env-only for now; multi-user keys in `ADR-0002` | **Decided** |
+| OQ-006 | Is `GET /health` unauthenticated? | Local scanners vs information leak | Unauthenticated minimal JSON only | **Resolved** |
+| OQ-007 | Idempotency keys for `POST /v1/chat/completions`? | Duplicate provider cost | No idempotency in current slice | **Open** (low priority) |
+| OQ-008 | Python installer: `pip`+`venv` vs `uv`? | Setup docs | `uv` + `pyproject.toml` + `uv.lock` | **Resolved** |
+| OQ-009 | Keep the product identifier `FreeFlow AI` / `freeflow-ai`? | Naming | Owner (`2026-12-16`): approved **FreeFlow AI**; keep package identifiers unchanged | **Decided** |
+| OQ-010 | Allow GitHub Actions on a public repo in Phase 1? | Secrets in CI, cost | `.github/workflows/ci.yml` active (hermetic mocks only, no secrets) | **Resolved** |
+| OQ-011 | Public multi-user deployment design and free-tier host? | Phase 18 (`ADR-0002`) | `ADR-0002` drafted (`2026-12-16`); host deferred until Phase 18; no public hosting until approved in writing | **Drafted / Deferred** |
 
-Agents must stop and ask rather than silently deciding OQ-001, OQ-004, OQ-005, or any paid-cloud question.
+Agents must stop and ask rather than silently deciding OQ-001, OQ-004, ADR-0002 approval, or any paid-cloud question.
 
 ---
 
@@ -37,7 +38,7 @@ Agents must stop and ask rather than silently deciding OQ-001, OQ-004, OQ-005, o
 | R-005 | Local hardware too slow/small for local models | M | M | Honest diagnostics; hybrid hosted path | User | Open |
 | R-006 | Future Android access conflicts with loopback-only bind | M | M | Explicit later pairing design; do not open 0.0.0.0 casually | Owner | Later |
 | R-007 | Scope creep (agents, image gen, cloud) | M | M | MVP non-goals; approval for expansions | Owner | Open |
-| R-008 | No Git history yet; easy to lose work | M | M | Initialize Git after approval (OQ-002) | Owner | Open |
+| R-008 | No Git history yet; easy to lose work | M | M | Git initialized on `main` with remote `origin` | Owner | Resolved |
 | R-009 | Accidental secret commit once Git exists | M | H | `.gitignore`; never put keys in docs; hook later optional | Engineering | Open |
 | R-010 | Official Ollama/provider URLs in docs go stale | M | L | Re-verify at coding time | Engineering | Open |
 

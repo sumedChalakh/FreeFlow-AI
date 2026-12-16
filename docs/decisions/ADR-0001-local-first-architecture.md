@@ -1,9 +1,9 @@
 # ADR-0001 — Local-first architecture
 
-**Status:** Proposed (awaiting owner confirmation; aligned with the owner’s written plan)  
+**Status:** Active for local MVP (Phases 1–9 implemented); future public multi-user mode drafted in [`ADR-0002`](ADR-0002-public-multi-user-deployment.md)  
 **Date:** 2026-10-29  
-**Last updated:** 2026-10-29T15:14:00+05:30  
-**Deciders:** Project owner (plan author); documented by the Phase 0 agent
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Deciders:** Project owner (Sumed); documented by engineering agents
 
 ---
 
@@ -62,4 +62,4 @@ The MVP runs the gateway and web dashboard **on the user’s computer**. Default
 
 ## Confirmation
 
-Treat as **proposed until the owner checks the Phase 0 review checklist**. If the owner rejects local-first, stop implementation and write a superseding ADR before Phase 1.
+Local-first architecture is implemented across Phases 1–9. Public multi-user deployment (Phase 18) is governed separately by [`ADR-0002-public-multi-user-deployment.md`](ADR-0002-public-multi-user-deployment.md), which remains in Draft until owner approval.

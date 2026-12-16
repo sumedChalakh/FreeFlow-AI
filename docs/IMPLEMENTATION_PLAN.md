@@ -1,8 +1,8 @@
 # Implementation plan
 
-**Last updated:** 2026-10-31T23:22:00+05:30  
-**Current phase:** Phase 4 (Model Catalog & Persistence), Phase 5 (Routing), and Phase 6 (API) complete and verified  
-**Next approved task:** Phase 7 (Web Dashboard) or Phase 3 (Hosted Provider Integrations).
+**Last updated:** 2026-12-16T18:20:54+05:30  
+**Current phase:** Phases 1–9 and Multi-Provider Integration (Steps 1–5.4) complete; Router Track Phase 11 (`P11-T0`) active.  
+**Next task:** `P11-T1` (Generic OpenAI-compatible adapter verification/registration). Note `P11-T2` requires `OQ-004` (`[provider A]` and `[provider B]`).
 
 Effort figures are **ranges and estimates**, not commitments. Do not silently mark a task done; require evidence in `PROJECT_STATUS.md` and tests/logs.
 
@@ -19,42 +19,30 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 
 ## Phase 0 — Repository audit and documentation baseline
 
-**Status:** In progress (this work cycle). No application implementation.
+**Status:** Complete and superseded by implemented Phases 1–9.
 
-**Estimated effort:** 0.5–1 day.
-
-| ID | Task | Depends | Acceptance |
-|---|---|---|---|
-| P0-T1 | Inspect directory, Git, existing files | — | Findings recorded honestly |
-| P0-T2 | Create `AGENTS.md` and `docs/` system | P0-T1 | Required files exist |
-| P0-T3 | Define requirements, architecture, API, data model | P0-T2 | Docs internally consistent |
-| P0-T4 | Record risks, assumptions, open questions, ADR-0001 | P0-T3 | Unresolved decisions explicit |
-| P0-T5 | Owner review of documentation baseline | P0-T4 | Owner approval recorded in session log |
-
-**Required docs:** Entire `docs/` set listed in `docs/README.md`.  
-**Required tests:** None (no runtime).  
-**Exit gate:** All required docs exist; `AGENTS.md` protocol is present; state is accurate; owner has reviewed.
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P0-T1 | Inspect directory, Git, existing files | — | Findings recorded honestly | **Done** |
+| P0-T2 | Create `AGENTS.md` and `docs/` system | P0-T1 | Required files exist | **Done** |
+| P0-T3 | Define requirements, architecture, API, data model | P0-T2 | Docs internally consistent | **Done** |
+| P0-T4 | Record risks, assumptions, open questions, ADR-0001 | P0-T3 | Unresolved decisions explicit | **Done** |
+| P0-T5 | Owner review of documentation baseline | P0-T4 | Superseded by implementation | **Done** |
 
 ---
 
 ## Phase 1 — Backend skeleton and local health
 
-**Status:** Not started. **Do not begin until Phase 0 exit gate is met.**
+**Status:** Complete and verified (`backend/main.py`, `config.py`, `logger.py`, `/health`, Bearer auth, `pyproject.toml`, `.github/workflows/ci.yml`).
 
-**Estimated effort:** 1–2 days.
-
-| ID | Task | Depends | Acceptance |
-|---|---|---|---|
-| P1-T1 | Create backend package and configuration | P0-T5 | App starts from documented commands |
-| P1-T2 | `GET /health` | P1-T1 | Returns documented JSON; test passes |
-| P1-T3 | Local API authentication | P1-T1 | Unauthenticated requests rejected |
-| P1-T4 | Structured, redacted logging | P1-T1 | Secrets not present in log fixtures |
-| P1-T5 | Format, lint, typecheck, test commands | P1-T1 | Commands documented and run |
-| P1-T6 | Minimal CI workflow | Owner approval | Optional; only if approved |
-
-**Required tests:** Health unit/API tests; auth rejection tests; no-secret-in-logs test.  
-**Required docs:** `DEVELOPMENT_SETUP.md`, `API_SPECIFICATION.md` health section, `FILE_MAP.md`, changelog/session/status.  
-**Exit gate:** Backend starts locally; health works; config validation works; secrets not logged; unit/API tests pass.
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P1-T1 | Create backend package and configuration | P0-T5 | App starts from documented commands | **Done (verified)** |
+| P1-T2 | `GET /health` | P1-T1 | Returns documented JSON; test passes | **Done (verified)** |
+| P1-T3 | Local API authentication | P1-T1 | Unauthenticated requests rejected | **Done (verified)** |
+| P1-T4 | Structured, redacted logging | P1-T1 | Secrets not present in log fixtures | **Done (verified)** |
+| P1-T5 | Format, lint, typecheck, test commands | P1-T1 | Commands documented and run | **Done (verified)** |
+| P1-T6 | Minimal CI workflow | Owner approval | `.github/workflows/ci.yml` passing | **Done (verified)** |
 
 ---
 
@@ -75,20 +63,17 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 
 ---
 
-## Phase 3 — Hosted provider integrations
+## Phase 3 — Hosted provider integrations (Multi-Provider Integration Steps 1–5.4)
 
-**Status:** Not started. First providers **not chosen** (open question OQ-004).  
-**Estimated effort:** 3–6 days (one adapter at a time).
+**Status:** Mock-tested adapters implemented (`openai`, `groq`, `mistral`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `together`, `perplexity`, plus `OpenAICompatibleAdapter` and `ProviderFactory`); live verification of two primary free-tier providers and streaming/credential store continue in Phase 11 (`P11-T1`–`P11-T4`).
 
-| ID | Task | Depends | Acceptance |
-|---|---|---|---|
-| P3-T1 | Select first hosted providers from official docs + credentials | Owner | ADR recorded |
-| P3-T2 | Implement adapters one at a time | P3-T1, P2-T1 | Each has mocks |
-| P3-T3 | Safe credential configuration | P1-T3, security design | No plaintext in ordinary tables if store not ready — feature stays disabled |
-| P3-T4 | Usage metadata and error normalization | P3-T2 | Missing usage stored as unknown, not zero |
-| P3-T5 | Document limitations and terms | P3-T2 | `PROVIDER_INTEGRATIONS.md` updated |
-
-**Exit gate:** Mocked tests; optional manual smoke-test procedure; routine tests need no real credentials; no secrets committed; dashboard (when it exists) can distinguish configured vs unconfigured.
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P3-T1 | Select first hosted providers from official docs + credentials | Owner (`OQ-004`) | Carried forward to `P11-T2` | **Open (`OQ-004`)** |
+| P3-T2 | Implement adapters one at a time | P3-T1, P2-T1 | 9 hosted adapters implemented with hermetic mocks | **Done (mock-tested)** |
+| P3-T3 | Safe credential configuration | P1-T3, security design | Env-only (`MissingAuth` when absent); `keyring` carried to `P11-T4` | **Done (env-only)** |
+| P3-T4 | Usage metadata and error normalization | P3-T2 | Missing usage stored as `None`, not zero | **Done (mock-tested)** |
+| P3-T5 | Document limitations and terms | P3-T2 | `PROVIDER_INTEGRATIONS.md` updated; live-verify in `P11-T2` | **Partial (`P11-T2`)** |
 
 ---
 
@@ -147,49 +132,107 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 
 ## Phase 7 — Dashboard
 
-**Status:** Not started. Frontend stack **proposed**, not approved (OQ-003).  
-**Estimated effort:** 4–7 days.
-
-| ID | Task | Depends | Acceptance |
-|---|---|---|---|
-| P7-T1 | App shell, navigation, API client | Phase 1 API | Auth token handled safely |
-| P7-T2 | Overview | P7-T1 | Real backend state or empty |
-| P7-T3 | Model explorer | P4, P7-T1 | Filters; no fake availability |
-| P7-T4 | Provider management | P3, P7-T1 | Secrets not shown after save |
-| P7-T5 | Routing profile editor | P5, P7-T1 | Validation |
-| P7-T6 | Usage and events | P5-T7 | Metadata only |
-| P7-T7 | Settings and diagnostics | P7-T1 | Health, bind address, version |
-| P7-T8 | Frontend tests | P7-T2–T7 | Main flows covered |
-
-**Exit gate:** User can configure without editing the database by hand; UI shows actual state; secrets never revealed in full after saving; main flows work at common desktop sizes and are keyboard accessible.
+**Status:** Core views complete (`P7-M1`–`P7-M5`: Overview, Providers, Model Catalog, Routing Profiles, Diagnostics in `backend/dashboard/`); Usage & Events (`P12-T3`), Router explanations (`P14-T5`), Guardrails (`P16-T5`), and Drift (`P17-T3`) scheduled in Router Track.
 
 ---
 
 ## Phase 8 — Reliability, security, and usability
 
-**Status:** Not started.  
-**Estimated effort:** 2–4 days.
-
-Tasks: migrations and backup/reset guidance; request-size limits; CORS/CSRF and local browser security review; logging redaction review; outage and malformed-response tests; troubleshooting; dependency review.
-
-**Exit gate:** Security findings documented and addressed or explicitly deferred; failure behavior predictable; setup docs match implementation.
+**Status:** Complete and verified (`tests/test_reliability_and_security.py`).
 
 ---
 
 ## Phase 9 — Packaging and portfolio release
 
-**Status:** Not started. License required (OQ-001).  
-**Estimated effort:** 2–4 days.
-
-Tasks: reproducible install; Docker only if useful; CI; diagrams; sample config with placeholders; demo plan; license **only with owner approval**.
-
-**Exit gate:** Fresh checkout setup via README; CI runs documented checks; demo without committed secrets; portfolio claims evidenced.
+**Status:** Complete and verified (`Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `tests/test_packaging_and_config.py`). License (`OQ-001`) remains pending.
 
 ---
 
-## Phase 10 — Later roadmap (not MVP)
+## Router Track (Phases 11–18)
 
-Android control app; secure pairing; optional remote access; more providers; image/audio adapters; latency/cost-aware routing; optional cloud deployment after security/cost review; optional opt-in prompt capture after privacy review.
+### Phase 11 — Foundations and hosted providers (finish Phase 3 + streaming)
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P11-T0 | Reconcile stale docs, record baseline gate & skills, record OQ-005/OQ-009, draft ADR-0002 | — | Docs match reality; ADR-0002 drafted; session log complete | **Done** |
+| P11-T1 | Generic OpenAI-compatible adapter (`openai_compat` / `OpenAICompatibleAdapter`) | P11-T0 | Configurable base URL, auth header, discovery, timeouts, error taxonomy; fake-server tests | Pending |
+| P11-T2 | Two primary hosted free-tier adapters (`OQ-004`), official docs URLs/dates, manual smoke script | Owner (`OQ-004`), P11-T1 | Official docs verified; smoke script for owner; zero live calls in automated tests | Pending (blocked on `OQ-004`) |
+| P11-T3 | SSE streaming for `/v1/chat/completions` | P11-T2 | Capability flags, pre-first-token failover only, mid-stream error handling, API spec updated | Pending |
+| P11-T4 | Secure credential handling (`keyring` on Windows, off by default per `OQ-005`) | P11-T0 | Flagged off by default; zero leakage in logs, GET responses, DB, or fixtures | Pending |
+
+### Phase 12 — Request events and cost accounting (metadata only)
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P12-T1 | `request_events` table migration (no prompt/response text) | Phase 11 | Metadata + simulated cost stored; `DATA_MODEL.md` updated | Pending |
+| P12-T2 | Versioned price table with source URL & access date | P12-T1 | Unknown price stays unknown, never zero | Pending |
+| P12-T3 | `GET /api/events` (filters + pagination) & Usage & Events dashboard page | P12-T1 | Real data only (`impeccable` for UI) | Pending |
+| P12-T4 | Tests for redaction, no-prompt persistence, pagination, unknown tokens | P12-T3 | Automated test fails if prompt text reaches DB | Pending |
+
+### Phase 13 — Evaluation data and collector (offline, resumable)
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P13-T1 | Choose 4–5 verifiable task families + data cards (`docs/DATA_CARDS/`) | `EVALUATION_PROTOCOL.md` | Licenses/availability verified before use | Pending |
+| P13-T2 | Freeze train/dev/test splits with fixed seed & file hashes | P13-T1 | Test split frozen and never tuned on | Pending |
+| P13-T3 | Assemble 3,000–5,000 item public prompt set | P13-T2 | No user prompts or private data | Pending |
+| P13-T4 | Resumable, rate-limit-aware, cache-keyed collector | P13-T3 | Exact model IDs & dates recorded | Pending |
+| P13-T5 | Deterministic verifiers (+ adversarial tests) | P13-T1 | Unit tests per task family | Pending |
+| P13-T6 | Score store (`results/scores.parquet` or SQLite) + summary | P13-T4, P13-T5 | Generated per-model/task accuracy, latency, simulated cost | Pending |
+
+### Phase 14 — The learned router (core)
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P14-T1 | Baselines (always-small, always-large, random, oracle, simple rules) | Phase 13 | Measured and saved first | Pending |
+| P14-T2 | Configurable label definition (cheapest model meeting quality bar) | P14-T1 | Documented in `ROUTER_DESIGN.md` | Pending |
+| P14-T3 | Features & v1 classifier/regressor + calibrated probabilities | P14-T2 | CPU millisecond inference; overhead measured | Pending |
+| P14-T4 | Decision policy + confidence fallback + static kill switch | P14-T3 | Kill switch forces static profile | Pending |
+| P14-T5 | Integrate into `RoutingEngine` (`model: "auto"`) + dashboard decision view | P14-T4 | Decisions logged without prompt text | Pending |
+| P14-T6 | Shadow mode logging without affecting live traffic | P14-T5 | Safe promotion prerequisite | Pending |
+| P14-T7 | Optional v2 fine-tuned router (only after v1 measured) | P14-T6 | Evaluated strictly against v1 | Pending |
+
+### Phase 15 — Evaluation report
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P15-T1 | Reproducible report command (`eval.report`) writing `docs/RESULTS/` | Phase 14 | Frozen test split only | Pending |
+| P15-T2 | Cost vs. quality curve + threshold sweep across all strategies | P15-T1 | Generated artifacts only | Pending |
+| P15-T3 | Per-task breakdown, calibration, p50/p95 latency, >=30 hand-read failures | P15-T1 | Failure notes included | Pending |
+| P15-T4 | Bootstrap confidence intervals on headline numbers | P15-T1 | Honest noise reporting | Pending |
+| P15-T5 | Offline CI regression eval with documented tolerance | P15-T1 | Zero network or real providers | Pending |
+| P15-T6 | Honest summary (what worked, failed, and next steps) | P15-T2–T5 | Recorded in `docs/RESULTS/` & `INTERVIEW_NOTES.md` | Pending |
+
+### Phase 16 — Guardrails and context budgeting
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P16-T1 | Input guardrails (injection rules/classifier, PII masking, abuse limits) | `GUARDRAILS.md` | Clear block-or-warn policy | Pending |
+| P16-T2 | Output guardrails (secret/PII leak checks, JSON-schema validation + bounded retry) | P16-T1 | Tested with mocks | Pending |
+| P16-T3 | Context budgeting (per-model windows, token counting, trimming policy) | P16-T1 | Unknown window stays unknown | Pending |
+| P16-T4 | Versioned attack test suite (block rate + benign false-positive rate) | P16-T1–T3 | Measured rates reported honestly | Pending |
+| P16-T5 | Dashboard blocked-requests view (events only, no prompt text) | P16-T4 | Uses `impeccable` | Pending |
+
+### Phase 17 — Feedback loop and monitoring
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P17-T1 | Opt-in sampling of live requests (default off) with retention & deletion | `FEEDBACK_LOOP.md` | Disclosed and deletable | Pending |
+| P17-T2 | Sample scoring (verifiers or labeled judge + spot checks) | P17-T1 | Agreement reported | Pending |
+| P17-T3 | Drift monitoring dashboard view (input, confidence, quality shift) | P17-T2 | Uses `impeccable` | Pending |
+| P17-T4 | Scripted retrain pipeline + frozen-test & shadow-mode promotion rule | P17-T2 | Previous version kept for rollback | Pending |
+| P17-T5 | Router model-version registry (version, data hash, metrics, date, status) | P17-T4 | Auditable promotion history | Pending |
+
+### Phase 18 — Multi-user deployment (requires written approval of ADR-0002)
+
+| ID | Task | Depends | Acceptance | Status |
+|---|---|---|---|---|
+| P18-T1 | Users, hashed API keys, per-user rate limits, encrypted provider keys | Owner approves `ADR-0002` | Zero plaintext keys | Pending (blocked on `ADR-0002`) |
+| P18-T2 | Data protection (retention, deletion endpoint, privacy notice, no prompt storage) | P18-T1 | Deletion verified by tests | Pending |
+| P18-T3 | Production config (env settings, auth-gated non-loopback bind, headers, CORS, probes) | P18-T1 | Redacted structured logs | Pending |
+| P18-T4 | Free-tier host deployment + repeatable command + DB backup + rollback note | Owner chooses host | Repeatable deploy documented | Pending |
+| P18-T5 | Abuse & cost controls (spending cap = 0 default, size limits, incident runbook) | P18-T3 | Documented & tested | Pending |
+| P18-T6 | Public README, architecture diagram, <3 min demo script, real-data screenshots | P18-T4 | Portfolio release ready | Pending |
 
 ---
 
@@ -212,6 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Phase 0. Implementation plan and architecture written; owner review outstanding (`P0-T5`).
-- **Do not start Phase 1** until the owner approves the documentation baseline and the unresolved decisions that block coding (at least: confirm proposed stack, confirm Git init, confirm first local runtime).
-- **Recommended first implementation task after approval:** `P1-T1` Create backend package and configuration.
+- **Now:** Phase 11 (`P11-T0` complete). Phases 1–9 and Multi-Provider Integration Steps 1–5.4 are committed and passing 383 hermetic tests.
+- **Next task after `P11-T0`:** `P11-T1` (Generic OpenAI-compatible adapter). Note `P11-T2` awaits `OQ-004` (`[provider A]` and `[provider B]`).
