@@ -1,8 +1,23 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:34:52+05:30  
+**Last updated:** 2026-12-16T19:46:52+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:46:52+05:30 — Phase 13 Pre-Scaling Safeguards (Docker Sandbox, Thinking Policy, Contamination Note & Extraction Review)
+
+**Summary:** Completed all four pre-scaling safeguards requested after offline Phase 13 approval: hardened Docker sandbox execution for non-seed Python code tasks, Qwen3.5-0.8B thinking-mode parity policy (`"think": false` where supported or `max_tokens >= 512` + reasoning token accounting, identical `GenerationParams` across models), benchmark contamination disclosure in `EVALUATION_PROTOCOL.md`, and a deterministic synthetic extraction generator (`eval/extraction_gen.py`) with 20 review items (`docs/DATA_CARDS/extraction_review_sample_20.md`). Also set `extra="ignore"` on `Settings` (`backend/config.py`) so non-`FREEFLOW_` keys in a user's `.env` do not trigger Pydantic validation errors.
+
+**Changed areas / files:**
+- Modified `eval/verifiers.py`, `eval/offline_seed.py`, `docs/DATA_CARDS/mbpp_sanitized.md`, `tests/test_eval_verifiers.py`: Enforced `--network none --read-only --cpus 0.5 --memory 128m --pids-limit 64 --security-opt no-new-privileges` Docker sandbox for scaled code tasks, keeping `python -I` strictly for the 5-item MIT offline seed (`d75c7fe`).
+- Modified `backend/providers/base.py`, `backend/providers/ollama.py`, `backend/providers/gemini.py`, `backend/config.py`, `eval/collector.py`, `docs/EVALUATION_PROTOCOL.md`, `tests/*`: Added `disable_thinking` / `"think": false`, `thoughtsTokenCount` accounting, `max_tokens >= 512` validator, contamination note, quota-derived sizing rule, and `Settings` `.env` `extra="ignore"` fix (`b41946e`).
+- Created `eval/extraction_gen.py`, `docs/DATA_CARDS/extraction_review_sample_20.md`, `tests/test_extraction_gen.py`; updated `docs/DATA_CARDS/structured_extraction_v1.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Developers can store `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, and `GROQ_API_KEY` in `.env` without breaking `Settings()`, inspect the 20 synthetic extraction items directly, and run Qwen3.5-0.8B cleanly with `think=false`.
+
+**Technical impact:** Eliminates silent host-subprocess fallback on scaled code tasks and enforces equal generation settings across model tiers.
 
 ---
 

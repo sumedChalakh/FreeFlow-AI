@@ -1,10 +1,10 @@
 # Project status
 
-> **How to resume:** Phase 13 offline part complete (`P13-T1`, `P13-T2`, `P13-T5`, `P13-T4` done; stopped for owner review) | Last completed: `P13-T4` | Next task: `P13-T3` (after `.env` keys + quota verification) | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & `P13-T3` prompt-set sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
+> **How to resume:** Pre-scaling Phase 13 safeguards complete | Last completed: Docker code sandbox + thinking-mode policy + contamination note + 20 extraction review items | Next task: Owner runs `smoke_hosted` & reviews 20 extraction items -> read real quotas & propose `P13-T3` size for approval | Blockers: `P13-T3` quota sizing & hosted collection await `smoke_hosted` + owner approval; `ADR-0002` awaits written approval before Phase 18.
 
-**Last updated:** 2026-12-16T19:34:52+05:30  
-**Current milestone:** Offline Phase 13 complete (`P13-T1`, `P13-T2`, `P13-T5`, and mock + local Ollama-verified `P13-T4`) with 427 passing hermetic tests across 54 source files; stopped for owner review while `P13-T3` sizing awaits `.env` keys.  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:34:52+05:30`
+**Last updated:** 2026-12-16T19:46:52+05:30  
+**Current milestone:** Offline Phase 13 approved and pre-scaling safeguards implemented with 434 passing hermetic tests across 55 source files; awaiting `smoke_hosted` confirmation and owner review of the 20 extraction items before proposing `P13-T3` sizing.  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:46:52+05:30`
 
 ---
 
@@ -15,7 +15,7 @@
 | Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 427 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (218 files), `mypy backend scripts eval` clean (54 source files) |
+| Tests | 434 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (221 files), `mypy backend scripts eval` clean (55 source files) |
 | License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
 | Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
@@ -188,6 +188,10 @@
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
 - **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
+- **Pre-Scaling Phase 13 Safeguards (`d75c7fe`, `b41946e` + extraction review gate):**
+  - Enforced hardened Docker execution (`--network none`, `--read-only`, `--tmpfs /tmp:rw,noexec,nosuid,size=16m`, `--cpus 0.5`, `--memory 128m`, `--pids-limit 64`, `--security-opt no-new-privileges`, `python -I -`, hard timeout; no host fallback) in `eval/verifiers.py` for non-seed code items, keeping host `python -I` restricted strictly to the 5-item MIT offline seed.
+  - Added `ChatCompletionRequest.disable_thinking`, `"think": false` support in `OllamaAdapter` (verified live on `ollama 0.40.22` with `qwen3.5:0.8b`), Gemini `thoughtsTokenCount` accounting in `GeminiAdapter`, `max_tokens >= 512` thinking floor + shared `GenerationParams` parity in `eval/collector.py`, contamination note in `docs/EVALUATION_PROTOCOL.md`, and `extra="ignore"` on `Settings` (`backend/config.py`) so non-`FREEFLOW_` provider keys in `.env` do not break startup.
+  - Built `eval/extraction_gen.py` and generated `docs/DATA_CARDS/extraction_review_sample_20.md` (20 non-PII extraction items across 5 schemas) for owner manual review before scaling; updated `P13-T3` rules so sizing is proposed from real verified quotas rather than assumed.
 - **Resumable Live-Discovery Collector (`P13-T4`):** Implemented `eval/collector.py` discovering model IDs strictly from active provider `list_models()` responses (never `config/prices.json`), persisting incremental cache-keyed JSONL (`SHA-256` over prompt hash, `composite_id`, and params), retrying `rate_limit` with configurable backoff, recording failures and unknown token/cost fields honestly (`None`), and breaking out local (`$0.00` API cost) vs. hosted simulated API cost in `summarize_samples`. Verified with 3 hermetic mock tests (`tests/test_eval_collector.py`) and live local Ollama (`ollama:qwen3.5:0.8b`) smoke + resume run (2/2 calls succeeded on run 1; 0 chat calls on run 2 cache resume).
 - **Deterministic Verifiers & Adversarial Tests (`P13-T5`):** Implemented `eval/verifiers.py` covering all 5 task families deterministically (`verify_math` with `####`/boxed/decimal/fraction extraction, `verify_code` running assertions inside isolated `python -I` temp subprocesses with stripped env and timeouts, `verify_extraction` with strict JSON type checks distinguishing `bool` vs `int`, `verify_classification` rejecting multi-label hedging, and `verify_instruction_following` checking word/line/bullet/JSON/casing/substring/regex constraints); verified with 6 unit & adversarial test suites in `tests/test_eval_verifiers.py`.
 - **Deterministic Frozen Splits & Manifest (`P13-T2`):** Implemented `eval/splits.py` (group-stratified 70/15/15 splitter with `seed=42`, OS-independent LF JSONL output, SHA-256 `manifest.json` generation, and `verify_manifest`/`load_and_verify_split` tamper checks) plus `eval/offline_seed.py` materializing the 25-item MIT offline seed (`data/eval_offline_seed/`, 15 train / 5 dev / 5 test) for offline verification while `P13-T3` sizing remains blocked on hosted `.env` keys; verified with 4 tests in `tests/test_eval_splits.py`.
@@ -232,15 +236,14 @@
 
 ## Latest test status
 
-**Run on 2026-12-16T19:34:52+05:30 (`P13-T4` / Offline Phase 13 Gate):**
+**Run on 2026-12-16T19:46:52+05:30 (Phase 13 Pre-Scaling Safeguards):**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest -q` | 427 passed (exit 0) |
+| pytest | `uv run pytest -q` | 434 passed (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
-| ruff format | `uv run ruff format --check .` | 218 files already formatted (exit 0) |
-| mypy | `uv run mypy backend scripts eval` | Success: no issues found in 54 source files (exit 0) |
-| local Ollama smoke | `uv run python -m eval.collector --split dev --providers ollama --models ollama:qwen3.5:0.8b --limit 2 --max-tokens 64 --output ...` | Run 1: `GET /api/tags` (2 live models), 2/2 calls `200 OK`, `local_calls_zero_api_cost: 2`; Run 2 resume: 0 chat calls (cache hit) |
+| ruff format | `uv run ruff format --check .` | 221 files already formatted (exit 0) |
+| mypy | `uv run mypy backend scripts eval` | Success: no issues found in 55 source files (exit 0) |
 
 ---
 
@@ -248,6 +251,7 @@
 
 - R-001/R-002: catalog honesty once providers exist.
 - R-003: do not persist plaintext keys if Phase 3 starts before OQ-005 is decided.
+- Docker Desktop daemon was not running on host during local check (`docker version 29.6.2` CLI present); start Docker Desktop before running scaled MBPP code verification.
 
 Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 
@@ -255,9 +259,9 @@ Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 
 ## Next 1–3 recommended tasks
 
-1. Owner review of offline Phase 13 (`P13-T1`, `P13-T2`, `P13-T5`, `P13-T4`).
-2. Add `GEMINI_API_KEY` + `GROQ_API_KEY` (and optional `OPENROUTER_API_KEY`) to local `.env` and run `uv run python -m scripts.smoke_hosted` to inspect real free-tier quotas.
-3. Unblock `P13-T3` (3,000–5,000 prompt-set sizing/assembly), run hosted + local collection, and generate `P13-T6` score table.
+1. Owner reviews the 20 extraction items (`docs/DATA_CARDS/extraction_review_sample_20.md`) and confirms `uv run python -m scripts.smoke_hosted` passes once `.env` keys are ready.
+2. Read actual free-tier quotas, propose a concrete `P13-T3` prompt-set size from them (do not assume `3,000–5,000`), and await owner approval before any hosted collection.
+3. Ensure Docker Desktop is running when executing scaled MBPP code verification (`P13-T5`/`P13-T6`).
 
 ---
 

@@ -175,7 +175,7 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 |---|---|---|---|---|
 | P13-T1 | Choose 4–5 verifiable task families + data cards (`docs/DATA_CARDS/`) | `EVALUATION_PROTOCOL.md` | Licenses/availability verified before use | Done |
 | P13-T2 | Freeze train/dev/test splits with fixed seed & file hashes | P13-T1 | Test split frozen and never tuned on | Done |
-| P13-T3 | Assemble 3,000–5,000 item public prompt set | P13-T2 | No user prompts or private data | Pending (blocked on `.env` API keys & quotas) |
+| P13-T3 | Propose & assemble public prompt set sized from verified quotas | P13-T2 | Size derived from real quotas & approved by owner; no user prompts | Pending (awaiting `smoke_hosted` + quota sizing approval) |
 | P13-T4 | Resumable, rate-limit-aware, cache-keyed collector | P13-T3 | Exact model IDs & dates recorded (live provider discovery, never `prices.json`) | Done (mock + local Ollama verified; hosted runs blocked on `.env` keys) |
 | P13-T5 | Deterministic verifiers (+ adversarial tests) | P13-T1 | Unit tests per task family | Done |
 | P13-T6 | Score store (`results/scores.parquet` or SQLite) + summary | P13-T4, P13-T5 | Generated per-model/task accuracy, latency, simulated cost | Pending |
@@ -255,5 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Offline Phase 13 tasks complete (`P13-T1`, `P13-T2`, `P13-T5`, and mock + local Ollama-verified `P13-T4`); stopped for owner review.
-- **Next task (blocked on keys):** Live hosted smoke check (`uv run python -m scripts.smoke_hosted`), `P13-T3` prompt-set sizing from verified free-tier quotas, hosted collection, and `P13-T6` score store.
+- **Now:** Offline Phase 13 complete and approved; pre-scaling safeguards implemented (Docker sandboxed code verifier, Qwen3.5 thinking-mode parity policy, contamination note, 20-item extraction manual review sample, `Settings` `.env` compatibility fix).
+- **Next task:** Wait for owner to confirm `uv run python -m scripts.smoke_hosted` passes and review the 20 extraction items, then read real quotas, propose prompt-set size for approval, and proceed to `P13-T3` / hosted collection.

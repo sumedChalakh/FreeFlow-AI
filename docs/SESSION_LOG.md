@@ -1,8 +1,28 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:34:52+05:30  
+**Last updated:** 2026-12-16T19:46:52+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:46:52+05:30 — Phase 13 Pre-Scaling Safeguards (Docker Code Verifier, Thinking Policy, Contamination & 20 Extraction Items)
+
+- **Start:** 2026-12-16T19:39:16+05:30
+- **End:** 2026-12-16T19:46:52+05:30
+- **Objective:** Implement pre-scaling safeguards requested by owner after offline Phase 13 approval: Docker code sandbox, Qwen3.5-0.8B thinking-mode policy, contamination disclosure, 20-item extraction manual quality review, and `P13-T3` quota-driven sizing rule.
+- **Changes:**
+  - `eval/verifiers.py`, `eval/offline_seed.py`, `docs/DATA_CARDS/mbpp_sanitized.md`, `tests/test_eval_verifiers.py` (`d75c7fe`): Added `build_docker_exec_command` (`--network none`, `--read-only`, `--tmpfs /tmp:rw,noexec,nosuid,size=16m`, `--cpus 0.5`, `--memory 128m`, `--pids-limit 64`, `--security-opt no-new-privileges`) without host fallback for non-seed code items, restricting `python -I` to `freeflow-offline-seed`.
+  - `backend/providers/base.py`, `ollama.py`, `gemini.py`, `backend/config.py`, `eval/collector.py`, `docs/EVALUATION_PROTOCOL.md`, tests (`b41946e`): Added `disable_thinking` / `"think": false` (verified on local `ollama 0.40.22` + `qwen3.5:0.8b`), `thoughtsTokenCount` addition to `completion_tokens`, `max_tokens >= 512` thinking floor, shared `GenerationParams` parity, contamination note, quota-derived sizing rule, and `Settings` `extra="ignore"` fix for `.env` provider keys.
+  - `eval/extraction_gen.py`, `docs/DATA_CARDS/extraction_review_sample_20.md`, `docs/DATA_CARDS/structured_extraction_v1.md`, `tests/test_extraction_gen.py`: Generated 20 deterministic synthetic extraction items across 5 schemas for owner manual review.
+  - Updated `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Checks / Gate Output:**
+  - `uv run pytest -q`: **434 passed** in 47.61s (exit 0)
+  - `uv run ruff check .`: All checks passed (exit 0)
+  - `uv run ruff format --check .`: 221 files already formatted (exit 0)
+  - `uv run mypy backend scripts eval`: Success: no issues found in 55 source files (exit 0)
+  - Local probe: `docker version 29.6.2` CLI present (`docker info` reported daemon not running); `ollama version 0.40.22` verified with `"think": false` returning `"content": "4"`, `"eval_count": 2`.
+- **Next Action:** Stop for owner to review the 20 extraction items and confirm `uv run python -m scripts.smoke_hosted` passes; then read real quotas, propose a prompt-set size for approval, and proceed only after approval.
 
 ---
 
