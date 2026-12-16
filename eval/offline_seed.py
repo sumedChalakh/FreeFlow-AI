@@ -112,7 +112,7 @@ def build_offline_seed_items() -> list[EvalItem]:
                 group_id=f"seed-code:{sid}",
                 task_family="code",
                 prompt=prompt,
-                reference={"test_list": tests, "timeout_seconds": 3.0},
+                reference={"test_list": tests, "timeout_seconds": 3.0, "sandbox": "subprocess"},
                 license="MIT",
             )
         )

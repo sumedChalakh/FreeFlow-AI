@@ -14,7 +14,7 @@
 - Only the `sanitized` subset (or explicitly vetted tasks) is used to avoid ambiguous function signatures present in the unsanitized `full` split.
 
 ## Verification rule
-- Extract Python code block (or raw code), execute inside an isolated temporary subprocess with a strict timeout (default `3.0s`), stripped environment variables, and zero network access, running the problem's `test_list` assertions.
+- Extract Python code block (or raw code) and execute against `test_list` assertions inside a hardened Docker container (`python:3.12-slim` with `--network none`, `--read-only`, `--tmpfs /tmp:rw,noexec,nosuid,size=16m`, `--cpus 0.5`, `--memory 128m`, `--pids-limit 64`, `--security-opt no-new-privileges`, and hard timeout). Host `python -I` is restricted strictly to the tiny 5-item MIT offline seed and never used as a silent fallback for MBPP.
 
 ## Known issues & caveats
 - Generated code runs untrusted model output: execution MUST stay isolated in a short-timeout subprocess over a temporary directory, never `exec()` in the main router process.

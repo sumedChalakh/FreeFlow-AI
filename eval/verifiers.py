@@ -14,7 +14,7 @@ import sys
 import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -22,6 +22,34 @@ from .schema import EvalItem
 
 _NUM_RE = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?(?:/\d+)?")
 _FENCE_RE = re.compile(r"```(?:[a-zA-Z0-9_+-]+)?\s*\n(.*?)\n```", re.DOTALL)
+DOCKER_CODE_IMAGE = "python:3.12-slim"
+
+
+def build_docker_exec_command(image: str = DOCKER_CODE_IMAGE) -> list[str]:
+    """Return hardened Docker command (no network, read-only FS, CPU/RAM/PID caps)."""
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--network",
+        "none",
+        "--read-only",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=16m",
+        "--cpus",
+        "0.5",
+        "--memory",
+        "128m",
+        "--pids-limit",
+        "64",
+        "--security-opt",
+        "no-new-privileges",
+        "-i",
+        image,
+        "python",
+        "-I",
+        "-",
+    ]
 
 
 class VerificationResult(BaseModel):
@@ -117,8 +145,13 @@ def _extract_code_block(text: str) -> str:
     return stripped
 
 
-def verify_code(answer_text: str, reference: dict[str, Any]) -> VerificationResult:
-    """Execute generated Python code against test_list in an isolated subprocess."""
+def verify_code(
+    answer_text: str,
+    reference: dict[str, Any],
+    *,
+    sandbox_mode: Literal["docker", "subprocess"] = "docker",
+) -> VerificationResult:
+    """Execute generated Python code against test_list in Docker (or tiny-seed python -I)."""
     code = _extract_code_block(answer_text)
     if not code:
         return VerificationResult(passed=False, score=0.0, reason="empty_code")
@@ -132,6 +165,42 @@ def verify_code(answer_text: str, reference: dict[str, Any]) -> VerificationResu
 
     script_parts = [code, "", *tests]
     script_source = "\n".join(script_parts) + "\n"
+
+    if sandbox_mode == "docker":
+        cmd = build_docker_exec_command(str(reference.get("docker_image", DOCKER_CODE_IMAGE)))
+        try:
+            proc = subprocess.run(  # noqa: S603
+                cmd,
+                input=script_source,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except FileNotFoundError:
+            return VerificationResult(
+                passed=False,
+                score=0.0,
+                reason="docker_sandbox_unavailable: docker executable not found",
+            )
+        except subprocess.TimeoutExpired:
+            return VerificationResult(
+                passed=False,
+                score=0.0,
+                reason=f"execution_timeout_after_{timeout}s",
+            )
+
+        if proc.returncode == 0:
+            return VerificationResult(passed=True, score=1.0, reason="all_assertions_passed")
+        err_lines = (proc.stderr or proc.stdout or "").strip().splitlines()
+        summary = err_lines[-1] if err_lines else f"exit_code_{proc.returncode}"
+        if proc.returncode == 125:
+            return VerificationResult(
+                passed=False,
+                score=0.0,
+                reason=f"docker_sandbox_unavailable: {summary}",
+            )
+        return VerificationResult(passed=False, score=0.0, reason=f"test_failed: {summary}")
 
     safe_env = {"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8"}
 
@@ -380,7 +449,16 @@ def verify_item(item: EvalItem, answer_text: str) -> VerificationResult:
     if item.task_family == "math":
         return verify_math(answer_text, item.reference)
     if item.task_family == "code":
-        return verify_code(answer_text, item.reference)
+        # Keep host python -I strictly restricted to the tiny MIT offline seed
+        mode: Literal["docker", "subprocess"] = (
+            "subprocess"
+            if (
+                item.source_dataset == "freeflow-offline-seed"
+                and item.reference.get("sandbox") == "subprocess"
+            )
+            else "docker"
+        )
+        return verify_code(answer_text, item.reference, sandbox_mode=mode)
     if item.task_family == "extraction":
         return verify_extraction(answer_text, item.reference)
     if item.task_family == "classification":
