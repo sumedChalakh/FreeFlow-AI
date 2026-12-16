@@ -1,8 +1,23 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:28:29+05:30  
+**Last updated:** 2026-12-16T19:30:53+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:30:53+05:30 — Phase 13 (`P13-T5`): Deterministic Verifiers & Adversarial Tests
+
+**Summary:** Implemented deterministic programmatic verifiers for all 5 evaluation task families (`math`, `code`, `extraction`, `classification`, `instruction_following`) in `eval/verifiers.py`, including isolated `python -I` subprocess code execution with timeout protection and strict type/hedging checks, verified with unit and adversarial tests in `tests/test_eval_verifiers.py`.
+
+**Changed areas / files:**
+- Created `eval/verifiers.py`: `VerificationResult`, `verify_math`, `verify_code`, `verify_extraction`, `verify_classification`, `verify_instruction_following`, and `verify_item`.
+- Created `tests/test_eval_verifiers.py`: Added 6 normal + adversarial test suites covering right-number-wrong-final math, infinite-loop timeouts, `bool`-vs-`int` extraction traps, multi-label classification hedging, and constraint compliance.
+- Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Evaluation scoring is 100% deterministic and offline without relying on judge models.
+
+**Technical impact:** Code execution is isolated per prompt in a temporary directory with stripped env and timeout enforcement.
 
 ---
 

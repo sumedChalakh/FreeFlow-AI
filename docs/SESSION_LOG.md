@@ -1,8 +1,22 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:28:29+05:30  
+**Last updated:** 2026-12-16T19:30:53+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:30:53+05:30 — Phase 13 (`P13-T5`): Deterministic Verifiers & Adversarial Tests
+
+- **Start:** 2026-12-16T19:28:35+05:30
+- **End:** 2026-12-16T19:30:53+05:30
+- **Objective:** Implement `P13-T5` deterministic verifiers for all 5 task families with adversarial unit tests (`eval/verifiers.py`, `tests/test_eval_verifiers.py`).
+- **Changes:**
+  - `eval/verifiers.py`: Implemented `VerificationResult`, `verify_math`, `verify_code` (isolated `python -I` temp subprocess with hard timeout), `verify_extraction` (strict JSON type checking), `verify_classification` (rejecting hedging/multi-label outputs), `verify_instruction_following`, and `verify_item`.
+  - `tests/test_eval_verifiers.py`: Added 6 test functions covering normal + adversarial edge cases across all 5 task families.
+  - Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (424 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (216 files formatted), `uv run mypy backend scripts eval` (53 source files clean).
+- **Next Action:** Implement `P13-T4` (resumable, rate-limit-aware, cache-keyed collector discovering models live from providers, tested with mocks and local Ollama).
 
 ---
 

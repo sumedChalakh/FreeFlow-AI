@@ -177,7 +177,7 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 | P13-T2 | Freeze train/dev/test splits with fixed seed & file hashes | P13-T1 | Test split frozen and never tuned on | Done |
 | P13-T3 | Assemble 3,000–5,000 item public prompt set | P13-T2 | No user prompts or private data | Pending (blocked on `.env` API keys & quotas) |
 | P13-T4 | Resumable, rate-limit-aware, cache-keyed collector | P13-T3 | Exact model IDs & dates recorded | Pending |
-| P13-T5 | Deterministic verifiers (+ adversarial tests) | P13-T1 | Unit tests per task family | Pending |
+| P13-T5 | Deterministic verifiers (+ adversarial tests) | P13-T1 | Unit tests per task family | Done |
 | P13-T6 | Score store (`results/scores.parquet` or SQLite) + summary | P13-T4, P13-T5 | Generated per-model/task accuracy, latency, simulated cost | Pending |
 
 ### Phase 14 — The learned router (core)
@@ -255,5 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Phase 13 offline in progress (`P13-T1`, `P13-T2` verified).
-- **Next task:** `P13-T5` (deterministic verifiers per task family with adversarial unit tests), then `P13-T4` (resumable live-discovery collector tested with mocks & local Ollama). `P13-T3` sizing remains blocked on local `.env` API keys.
+- **Now:** Phase 13 offline in progress (`P13-T1`, `P13-T2`, `P13-T5` verified).
+- **Next task:** `P13-T4` (resumable, rate-limit-aware, cache-keyed collector using live provider model discovery, tested with mocks & local Ollama). `P13-T3` sizing remains blocked on local `.env` API keys.
