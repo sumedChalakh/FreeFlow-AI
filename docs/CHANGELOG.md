@@ -1,8 +1,23 @@
 # Changelog
 
-**Last updated:** 2026-11-08T23:15:00+05:30  
+**Last updated:** 2026-12-16T18:24:01+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T18:24:01+05:30 — Router Track Initialization & P11-T0 Documentation Reconciliation
+
+**Summary:** Committed the pending Multi-Provider Integration working-tree changes as 5 logical commits (`54f0e7d`..`8025851`, full quality gate passing on each with zero secrets staged), reconciled all stale baseline documentation (`AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `DATA_MODEL.md`, `API_SPECIFICATION.md`, `FRONTEND_SPECIFICATION.md`, `FILE_MAP.md`, `PROVIDER_INTEGRATIONS.md`, `MODEL_CATALOG.md`, `ROUTING_AND_FAILOVER.md`, `SECURITY_AND_PRIVACY.md`, `TESTING_STRATEGY.md`, `DEVELOPMENT_SETUP.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md`, `RISKS_AND_OPEN_QUESTIONS.md`), drafted `ADR-0002` for future Phase 18 public multi-user deployment, recorded owner decisions on `OQ-005` and `OQ-009`, marked the 9 hosted provider adapters as `mock-tested, not live-verified`, added Router Track Phases 11–18 (`P11-T0`–`P18-T6`), and initialized `docs/INTERVIEW_NOTES.md` and `docs/RESUME_FACTS.md`.
+
+**Changed areas / files:**
+- Updated `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/API_SPECIFICATION.md`, `docs/FRONTEND_SPECIFICATION.md`, `docs/PROVIDER_INTEGRATIONS.md`, `docs/MODEL_CATALOG.md`, `docs/ROUTING_AND_FAILOVER.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/TESTING_STRATEGY.md`, `docs/DEVELOPMENT_SETUP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/RISKS_AND_OPEN_QUESTIONS.md`, `docs/PROJECT_STATUS.md`, `docs/FILE_MAP.md`, `docs/SESSION_LOG.md`, `docs/CHANGELOG.md`.
+- Updated `docs/decisions/ADR-0001-local-first-architecture.md`.
+- Created `docs/decisions/ADR-0002-public-multi-user-deployment.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`.
+
+**User-visible impact:** Documentation now accurately reflects the implemented 383-test gateway and sets clear gating and resume instructions for Phases 11–18.
+
+**Technical impact:** Clean git baseline established, `P11-T0` complete, `OQ-001` and `OQ-004` clearly tracked as open blockers before `P11-T2` and licensing.
 
 ---
 

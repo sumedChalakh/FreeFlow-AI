@@ -115,6 +115,9 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `docs/SESSION_LOG.md` | Session audit | Sessions |
 | `docs/RISKS_AND_OPEN_QUESTIONS.md` | Risks and OQs | Risks |
 | `docs/decisions/ADR-0001-local-first-architecture.md` | Local-first ADR | Architecture |
+| `docs/decisions/ADR-0002-public-multi-user-deployment.md` | Public multi-user deployment architecture ADR (draft) | Architecture, Security |
+| `docs/INTERVIEW_NOTES.md` | Plain-language architecture & evaluation notes | Portfolio |
+| `docs/RESUME_FACTS.md` | Verified resume claims linked to result files | Portfolio |
 
 ---
 
@@ -122,9 +125,6 @@ Update this file whenever files or folders are added, removed, moved, or change 
 
 | Path | Responsibility | Phase |
 |---|---|---|
-| `docs/decisions/ADR-0002-public-multi-user-deployment.md` | Public multi-user deployment architecture ADR (draft) | P11-T0 |
-| `docs/INTERVIEW_NOTES.md` | Plain-language architecture & evaluation notes | P11-T0+ |
-| `docs/RESUME_FACTS.md` | Verified resume claims linked to result files | P11-T0+ |
 | `docs/EVALUATION_PROTOCOL.md` | Frozen splits, metrics, baselines, anti-leakage rules | P13 |
 | `docs/DATA_CARDS/` | Per-dataset source, license, size, split, known issues | P13 |
 | `docs/ROUTER_DESIGN.md` | Learned router features, labels, policy, shadow mode | P14 |

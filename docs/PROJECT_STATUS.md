@@ -1,8 +1,10 @@
 # Project status
 
-**Last updated:** 2026-11-08T23:15:00+05:30  
-**Current milestone:** Multi-Provider Integration — Step 5.4: Perplexity Provider Adapter (verified with 356 passing tests; ruff clean, formatting clean, mypy clean across 70 source files)  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-11-08T23:15:00+05:30`
+> **How to resume:** Phase 11 (Foundations and hosted providers) | Last completed: `P11-T0` | Next task: `P11-T1` | Blockers: `OQ-001` (license) and `OQ-004` (choose `[provider A]` and `[provider B]` before `P11-T2`).
+
+**Last updated:** 2026-12-16T18:24:01+05:30  
+**Current milestone:** Phase 11 (`P11-T0`: Documentation reconciliation, baseline gate recording, `ADR-0002` draft, and Router Track plan) verified with 383 passing tests; ruff check, ruff format, and mypy clean (`backend/`, 44 source files).  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T18:24:01+05:30`
 
 ---
 
@@ -10,12 +12,12 @@
 
 | Field | Value |
 |---|---|
-| Product name | FreeFlow AI (provisional) |
-| Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers (`backend/providers/`) |
+| Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
+| Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 356 passed (`pytest`); ruff, formatting, mypy clean across 70 source files |
-| License | Provisional (OQ-001 open) |
-| Blockers | Open questions OQ-001 (license), OQ-004 (hosted providers), OQ-005 (credential storage) |
+| Tests | 383 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (190 files), `mypy backend` clean (44 source files) |
+| License | Provisional (`OQ-001` open — awaiting owner choice) |
+| Blockers | `OQ-001` (license), `OQ-004` (choose two primary free-tier providers `[provider A]` & `[provider B]` before `P11-T2`) |
 
 ---
 
@@ -185,7 +187,8 @@
   - Configuration precedence: `FREEFLOW_` prefixed variables take deterministic precedence over canonical variables (`FREEFLOW_OPENAI_API_KEY` > `OPENAI_API_KEY`); Gemini 4-tier fallback (`FREEFLOW_GEMINI_API_KEY` > `FREEFLOW_GOOGLE_API_KEY` > `GEMINI_API_KEY` > `GOOGLE_API_KEY`); environment overrides beat persisted SQLite custom base URLs and enabled states.
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
-- **Tests:** 266 tests across 21 test files (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI adapter, Groq adapter, Mistral adapter, Anthropic adapter, Gemini adapter, provider factory). All pass deterministically without external dependencies or internet access.
+- **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
+- **Documentation reconciliation (`P11-T0`):** Reconciled stale docs, recorded owner decisions (`OQ-005` keyring off by default, `OQ-009` FreeFlow AI name, `ADR-0002` draft for Phase 18 multi-user deployment), added Router Track Phases 11–18 to `IMPLEMENTATION_PLAN.md`, created `INTERVIEW_NOTES.md` and `RESUME_FACTS.md`, and marked the 9 hosted adapters as `mock-tested, not live-verified` in `PROVIDER_INTEGRATIONS.md`.
 
 ---
 
@@ -197,29 +200,31 @@
 
 ## Not started
 
-- Hosted provider integrations (Phase 3).
+- Phase 11 tasks `P11-T1` through `P11-T4` (generic OpenAI-compat verification, two primary hosted free-tier live smoke tests, SSE streaming, optional off-by-default `keyring` credential handling).
+- Phases 12–18 (request events, evaluation dataset & collector, learned router, evaluation report, guardrails, feedback loop, and `ADR-0002` multi-user deployment).
 - Settings dashboard view and runtime routing profile editing.
-- LICENSE (OQ-001 awaiting project owner decision).
+- `LICENSE` (`OQ-001` awaiting project owner choice).
 
 ---
 
 ## Current blockers
 
-1. Material open questions: OQ-001 license, OQ-005 credential storage — do not silently decide.
-2. OQ-004 hosted providers: owner must choose first hosted vendors before Phase 3 implementation.
+1. `OQ-001`: Owner license selection (`MIT / Apache-2.0 / none yet`).
+2. `OQ-004`: Owner selection of the two primary free-tier hosted providers (`[provider A]` and `[provider B]`) before `P11-T2` live verification and manual smoke script.
+3. `ADR-0002`: Drafted (`2026-12-16`); Phase 18 cannot begin until written owner approval and host choice.
 
 ---
 
 ## Latest test status
 
-**Run on 2026-11-05T19:55:00+05:30:**
+**Run on 2026-12-16T18:13+05:30 (baseline before Phase 11) and verified across commits `54f0e7d`..`8025851`:**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest -v` | 167 passed in 3.85s (exit 0) |
+| pytest | `uv run pytest` | 383 passed in 5.21s (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
-| ruff format | `uv run ruff format --check .` | 166 files already formatted (exit 0) |
-| mypy | `uv run mypy .` | Success: no issues found in 46 source files (exit 0) |
+| ruff format | `uv run ruff format --check .` | 190 files already formatted (exit 0) |
+| mypy | `uv run mypy backend` | Success: no issues found in 44 source files (exit 0) |
 
 ---
 
@@ -234,9 +239,9 @@ Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 
 ## Next 1–3 recommended tasks
 
-1. Owner review and decision on OQ-001 (License selection) and OQ-004 / OQ-005 (Hosted providers & credential store).
-2. Implement Phase 3: First Hosted Provider Integration.
-3. Implement Dashboard Settings & Runtime Profile Configuration (if requested by owner).
+1. `P11-T1`: Verify/expose generic `openai_compat` adapter (`OpenAICompatibleAdapter`) for configurable custom endpoints with fake-server tests.
+2. Owner fill-in for `OQ-004` (`[provider A]` and `[provider B]`) and `OQ-001` (license).
+3. `P11-T2`: Official docs verification + manual smoke-test script for the two chosen free-tier providers (after `OQ-004`).
 
 ---
 

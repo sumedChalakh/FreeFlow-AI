@@ -1,8 +1,95 @@
 # Session log
 
-**Last updated:** 2026-11-08T23:15:00+05:30  
+**Last updated:** 2026-12-16T18:24:01+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T18:24:01+05:30 — Router Track Initialization & P11-T0 Documentation Reconciliation
+
+- **Start:** 2026-12-16T18:13:46+05:30
+- **End:** 2026-12-16T18:24:01+05:30
+- **Objective:** Complete startup protocol, commit pre-existing Multi-Provider Integration working-tree changes into 5 logical commits without secrets, record baseline quality gate and installed skills inventory, reconcile stale docs (`P11-T0`), record owner decisions (`OQ-005`, `OQ-009`), draft `ADR-0002`, and scaffold `INTERVIEW_NOTES.md` and `RESUME_FACTS.md`.
+- **Baseline Quality Gate (2026-12-16, working tree on top of `a4a6bc7`):**
+  - `uv run pytest`: **383 passed in 5.21s** (exit code `0`)
+  - `uv run ruff check .`: **All checks passed!** (exit code `0`)
+  - `uv run ruff format --check .`: **190 files already formatted** (exit code `0`)
+  - `uv run mypy backend`: **Success: no issues found in 44 source files** (exit code `0`)
+- **Installed Skills Inventory (`SKILL.md` verified):**
+  - **Repository-local (`.agent/skills/` and `.cursor/skills/`):**
+    - `impeccable`: Frontend UI/UX design, critique, audit, polish, simplify, harden, animate, and design system documentation (used for dashboard/frontend work only).
+  - **User global skills (`C:\Users\ACER\.gemini\config\skills\`):**
+    - `ponytail`: Lazy senior dev mode—smallest change that fully solves the task and concise reply (`lite`, `full`, `ultra`). *(Changed workflow: guided keeping changes minimal and avoiding bloat; `AGENTS.md` doc rules take priority.)*
+    - `ponytail-audit`: One-shot quality audit of a whole repo (bugs, security, load risks, missing tests, bloat).
+    - `ponytail-debt`: Lists every `shortcut:` (and `ponytail:`) comment as a debt ledger.
+    - `ponytail-gain`: Displays ponytail's measured benchmark savings.
+    - `ponytail-help`: Quick reference for ponytail levels, skills, and commands.
+    - `ponytail-review`: Quality review of a diff and connected code in plain English.
+    - `reverse-engineer-anything` (REA): Reverse-engineers native, managed, Electron/JS, packaged, firmware, and browser targets and builds AgentEnv bundles; explicitly instructs to skip REA for ordinary source-repository architecture analysis. *(Skipped for source/doc work per its own instructions.)*
+    - `faceless-shorts`: Generates narrated faceless short videos locally using AI voice and word-synced captions.
+    - `find-skills`: Helps discover and install agent skills.
+    - `founder-board`: Evaluates a business idea via a three-member board (Offers, Monopoly, Product lenses).
+    - `founder-brand`: Creates business name checks, brand voice, tagline, and visual brief.
+    - `founder-cfo`: Builds unit economics, break-even, year-1 cash flow, and sensitivity analysis.
+    - `founder-competitors`: Maps direct/indirect competitors and public review complaints into a positioning gap.
+    - `founder-consumer`: Simulates a buyer panel across personas to measure buy rates and objections.
+    - `founder-launch`: Builds a dated launch plan starting with a cheap real-world validation test.
+    - `founder-marketing`: Turns buyer panel and competitor map into positioning, channels, hooks, and 30-day campaign.
+    - `founder-offer`: Builds a value-stacked offer with bonuses, guarantee, and urgency.
+    - `founder-ops`: Plans day-one suppliers, staffing, SOPs, tools, permits, and risk register.
+    - `founder-plan`: Compiles founder pack outputs into a business plan with computed verdict.
+    - `founder-pricing`: Computes Van Westendorp price-sensitivity range and recommends pricing ladder.
+    - `napkin`: Maintains a per-repo `.claude/napkin.md` runbook of recurring high-value guidance.
+    - `neon`: Overview and setup guide for Neon cloud backend primitives around Lakebase Postgres.
+    - `neon-ai-gateway`: Unified LLM/embedding API gateway on Neon branches.
+    - `neon-auth`: Managed Better Auth setup and identity routing on Neon.
+    - `neon-functions`: Long-running serverless Node.js HTTP functions and triggers on Neon.
+    - `neon-object-storage`: S3-compatible branching object storage on Neon.
+    - `neon-postgres`: Guide for Lakebase Postgres connections, branching, migrations, and search.
+    - `neon-realtime`: Live SQL queries and reactivity primitives for Neon.
+    - `repomix-explorer`: Packs and explores unfamiliar or large repos via Repomix CLI.
+  - **User `.agents` skills (`C:\Users\ACER\.agents\skills\`):**
+    - `developing-with-streamlit`: Required reference finder for Streamlit apps and custom components.
+  - **Antigravity built-in skills (`C:\Users\ACER\.gemini\antigravity\builtin\skills\`):**
+    - `agy-customizations`: Guide and reference for Antigravity customizations (skills, rules, plugins, hooks, MCP).
+    - `antigravity_guide`: Guide and live docs workflow for Antigravity app, CLI, models, plans, and billing.
+    - `automation`: Interactive guide for designing and troubleshooting scheduled background automations.
+    - `conversations`: Programmatic local Antigravity conversation management over HTTP+JSON.
+    - `document_deliverables`: Artifact and deliverable creation workflow.
+    - `generative_ui`: Renders rich interactive HTML widgets inline or as artifacts.
+    - `mcp-app-development`: Build, package, and debug MCP App interactive UIs.
+    - `migrate-agent-settings`: Migrates MCP servers, skills, rules, and subagents from other agents into a plugin.
+    - `migrate-workflows`: Migrates legacy workflows into modern skills.
+    - `native_swarm`: Coordinates native multi-agent swarms.
+    - `native_swarm_coordination`: Swarm coordination guidelines for multi-agent execution.
+    - `native_swarm_sizing`: Guidance for sizing swarm worker counts and sharding.
+    - `permissioned-github`: Safe, permission-gated GitHub operations.
+    - `plugin`: Manages and creates Antigravity plugins.
+    - `run-workflow`: Writes and runs Python `run_workflow` orchestration scripts.
+    - `swarm_monitor`: Timer-based stall monitor for native-swarm workers.
+    - `swarm_narrator`: Narrator role instructions for native swarms.
+    - `swarm_pane`: Coordinator overview instructions for the Swarm UI.
+    - `theme`: UI/theme styling customization guide.
+    - `ui-plugin-navigation`: Surfaces one-click UI plugin panel pills in chat.
+- **Pre-Phase-11 Working Tree Commits (gate passed before each; zero `.env`/secrets staged):**
+  1. `54f0e7d` `fix(providers): harden core provider adapters, discovery, and role translation`
+  2. `1cc4763` `feat(providers): add DeepSeek, OpenRouter, Together AI, and Perplexity adapters`
+  3. `e206ed6` `feat(factory): add ProviderFactory, catalog provenance, and routing eligibility`
+  4. `c32c46a` `feat(management,dashboard): expose provider operational states and setup guidance`
+  5. `8025851` `test(providers): add DeepSeek/OpenRouter/Together/Perplexity tests and docs`
+- **Owner Decisions & Open Questions Recorded (`P11-T0`):**
+  - `OQ-009` (**Decided**): Product name approved as **FreeFlow AI**; package identifiers preserved.
+  - `OQ-005` (**Decided**): Windows `keyring` approved, **off by default**; env-only for now; multi-user key storage captured in `ADR-0002`.
+  - `ADR-0002` (**Drafted**): Public multi-user deployment architecture (`docs/decisions/ADR-0002-public-multi-user-deployment.md`) specifying hashed per-user API keys, AEAD-encrypted per-user provider keys, per-user rate limits, deletion on request, and no prompt storage by default; hosting deferred until Phase 18.
+  - `OQ-001` (**Still Open**): Owner reply left `[MIT / Apache-2.0 / none yet — fill in]` as a placeholder; no `LICENSE` created.
+  - `OQ-004` (**Still Open**): Owner reply left `[provider A] and [provider B]` as placeholders; all 9 hosted adapters marked `mock-tested, not live-verified` in `docs/PROVIDER_INTEGRATIONS.md`.
+- **Documentation Commits (`P11-T0`):**
+  - `62f037b` `docs(p11-t0): reconcile stale architecture, spec, and repo baseline docs`
+  - `28653d8` `docs(p11-t0): update provider, catalog, routing, security, testing, and setup docs`
+  - `1a85634` `docs(p11-t0): add ADR-0002 draft, record decisions, and extend plan to Phase 18`
+  - Batch 4 (this commit): `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/PROJECT_STATUS.md`, `docs/FILE_MAP.md`, `docs/SESSION_LOG.md`, `docs/CHANGELOG.md`.
+- **Next Action:** Proceed to `P11-T1` (Generic OpenAI-compatible adapter verification/registration) once approved, and collect owner fill-ins for `OQ-001` (license) and `OQ-004` (`[provider A]` and `[provider B]` before `P11-T2`).
 
 ---
 
