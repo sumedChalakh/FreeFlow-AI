@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T18:31:06+05:30  
+**Last updated:** 2026-12-16T18:33:42+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T18:33:42+05:30 — Phase 11 (`P11-T1`): Generic OpenAI-Compatible Adapter
+
+- **Start:** 2026-12-16T18:31:30+05:30
+- **End:** 2026-12-16T18:33:42+05:30
+- **Objective:** Complete `P11-T1` by reusing `backend/providers/openai_compatible.py` (per `ponytail`, adding only missing generic configuration and header protection) and testing against a real loopback fake HTTP server.
+- **Changes:**
+  - `backend/providers/openai_compatible.py`: Added optional `api_key` and `auth_header` (`HeaderApiKeyAuth` vs `BearerTokenAuth`) plus `_protected_header` spoofing strip in `_build_headers()`.
+  - `backend/providers/factory.py` & `backend/management/routes.py`: Added opt-in `openai_compat` registration (active only when `FREEFLOW_OPENAI_COMPAT_BASE_URL` or persisted config is set) and env guidance.
+  - `.env.example`: Added commented `FREEFLOW_OPENAI_COMPAT_*` placeholders.
+  - `tests/test_openai_compatible_base.py` & `tests/test_provider_factory.py`: Added 3 new tests including real loopback `ThreadingHTTPServer` integration (discovery, completions, custom auth header, timeout, error taxonomy) and factory registration without SQLite secret leaks.
+  - Updated `docs/PROVIDER_INTEGRATIONS.md`, `docs/MODEL_CATALOG.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (386 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (193 files formatted), `uv run mypy backend` (44 source files clean).
+- **Next Action:** Execute `P11-T2` (Gemini, Groq, optional OpenRouter official-docs verification + manual smoke-test script).
 
 ---
 

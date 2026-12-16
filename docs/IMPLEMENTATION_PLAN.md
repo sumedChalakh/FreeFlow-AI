@@ -1,8 +1,8 @@
 # Implementation plan
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Current phase:** Phases 1–9 and Multi-Provider Integration (Steps 1–5.4) complete; Router Track Phase 11 (`P11-T0`) active.  
-**Next task:** `P11-T1` (Generic OpenAI-compatible adapter verification/registration). Note `P11-T2` requires `OQ-004` (`[provider A]` and `[provider B]`).
+**Last updated:** 2026-12-16T18:33:42+05:30  
+**Current phase:** Phases 1–9 and Multi-Provider Integration (Steps 1–5.4) complete; Phase 11 (`P11-T1` complete, `P11-T2` next).  
+**Next task:** `P11-T2` (Gemini, Groq, optional OpenRouter official docs verification + manual smoke-test script).
 
 Effort figures are **ranges and estimates**, not commitments. Do not silently mark a task done; require evidence in `PROJECT_STATUS.md` and tests/logs.
 
@@ -155,8 +155,8 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 | ID | Task | Depends | Acceptance | Status |
 |---|---|---|---|---|
 | P11-T0 | Reconcile stale docs, record baseline gate & skills, record OQ-005/OQ-009, draft ADR-0002 | — | Docs match reality; ADR-0002 drafted; session log complete | **Done** |
-| P11-T1 | Generic OpenAI-compatible adapter (`openai_compat` / `OpenAICompatibleAdapter`) | P11-T0 | Configurable base URL, auth header, discovery, timeouts, error taxonomy; fake-server tests | Pending |
-| P11-T2 | Two primary hosted free-tier adapters (`OQ-004`), official docs URLs/dates, manual smoke script | Owner (`OQ-004`), P11-T1 | Official docs verified; smoke script for owner; zero live calls in automated tests | Pending (blocked on `OQ-004`) |
+| P11-T1 | Generic OpenAI-compatible adapter (`openai_compat` / `OpenAICompatibleAdapter`) | P11-T0 | Configurable base URL, auth header, discovery, timeouts, error taxonomy; fake-server tests | **Done (verified)** |
+| P11-T2 | Two primary hosted free-tier adapters (`OQ-004`: Gemini & Groq + optional OpenRouter), official docs URLs/dates, manual smoke script | P11-T1 | Official docs verified; smoke script for owner; zero live calls in automated tests | Pending |
 | P11-T3 | SSE streaming for `/v1/chat/completions` | P11-T2 | Capability flags, pre-first-token failover only, mid-stream error handling, API spec updated | Pending |
 | P11-T4 | Secure credential handling (`keyring` on Windows, off by default per `OQ-005`) | P11-T0 | Flagged off by default; zero leakage in logs, GET responses, DB, or fixtures | Pending |
 
@@ -255,5 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Phase 11 (`P11-T0` complete). Phases 1–9 and Multi-Provider Integration Steps 1–5.4 are committed and passing 383 hermetic tests.
-- **Next task after `P11-T0`:** `P11-T1` (Generic OpenAI-compatible adapter). Note `P11-T2` awaits `OQ-004` (`[provider A]` and `[provider B]`).
+- **Now:** Phase 11 (`P11-T1` complete).
+- **Next task:** `P11-T2` (Official docs verification + manual smoke-test script for Gemini, Groq, and optional OpenRouter).

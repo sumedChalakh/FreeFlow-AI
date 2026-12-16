@@ -11,8 +11,9 @@ import uuid
 from typing import Any
 
 import httpx
+from pydantic import SecretStr
 
-from .auth import NoAuth, ProviderAuth
+from .auth import BearerTokenAuth, HeaderApiKeyAuth, NoAuth, ProviderAuth
 from .base import (
     ChatChoice,
     ChatCompletionRequest,
@@ -58,6 +59,8 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         *,
         default_base_url: str | None = None,
         default_auth: ProviderAuth | None = None,
+        api_key: str | SecretStr | None = None,
+        auth_header: str | None = None,
         extra_headers: dict[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
         owns_http_client: bool | None = None,
@@ -65,7 +68,18 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     ) -> None:
         self._adapter_id = adapter_id
         self._default_base_url = (default_base_url or self.default_base_url).rstrip("/")
-        self._default_auth = default_auth or NoAuth()
+        clean_header = auth_header.strip() if auth_header and auth_header.strip() else None
+        if default_auth is not None:
+            self._default_auth = default_auth
+        elif api_key is not None:
+            secret = api_key if isinstance(api_key, SecretStr) else SecretStr(api_key)
+            if clean_header and clean_header.lower() != "authorization":
+                self._default_auth = HeaderApiKeyAuth(header_name=clean_header, api_key=secret)
+            else:
+                self._default_auth = BearerTokenAuth(token=secret)
+        else:
+            self._default_auth = NoAuth()
+        self._protected_header = clean_header.lower() if clean_header else "authorization"
         self._extra_headers = extra_headers or {}
         self._http_client = http_client
         # Injected clients are NOT owned by default unless explicitly requested
@@ -100,7 +114,10 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     def _build_headers(self, context: ProviderContext) -> dict[str, str]:
         headers: dict[str, str] = {"Content-Type": "application/json"}
         headers.update(self._extra_headers)
-        headers.update(context.extra_headers)
+        for k, v in context.extra_headers.items():
+            if k.lower() in {"authorization", self._protected_header}:
+                continue
+            headers[k] = v
         return headers
 
     def _create_client(self, context: ProviderContext) -> tuple[httpx.AsyncClient, bool]:

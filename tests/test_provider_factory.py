@@ -537,3 +537,45 @@ def test_management_api_lists_factory_providers(tmp_path, monkeypatch):
         app.state.db_manager = None
         app.state.catalog_repo = None
         db_mgr.close()
+
+
+def test_factory_registers_generic_openai_compat_only_when_configured(tmp_path):
+    """Verify openai_compat is absent by default and registers when BASE_URL is configured."""
+    from backend.providers.auth import HeaderApiKeyAuth
+    from backend.providers.openai_compatible import OpenAICompatibleAdapter
+
+    db_file = tmp_path / "compat_test.db"
+    db_mgr = DatabaseManager(db_path=str(db_file))
+    db_mgr.initialize()
+    repo = CatalogRepository(db_mgr)
+
+    reg = ProviderRegistry()
+    cat = ModelCatalog(registry=reg, repository=repo)
+    factory = ProviderFactory()
+    factory.initialize_providers(
+        reg,
+        cat,
+        catalog_repo=repo,
+        env={
+            "FREEFLOW_OPENAI_COMPAT_BASE_URL": "http://127.0.0.1:1234/v1",
+            "FREEFLOW_OPENAI_COMPAT_API_KEY": "compat-secret-123",
+            "FREEFLOW_OPENAI_COMPAT_AUTH_HEADER": "X-Custom-Key",
+            "FREEFLOW_OPENAI_COMPAT_DISPLAY_NAME": "LM Studio Local",
+        },
+    )
+
+    compat_adapter = reg.require("openai_compat")
+    assert isinstance(compat_adapter, OpenAICompatibleAdapter)
+    assert compat_adapter._default_base_url == "http://127.0.0.1:1234/v1"
+    assert isinstance(compat_adapter.default_auth, HeaderApiKeyAuth)
+    assert compat_adapter.default_auth.header_name == "X-Custom-Key"
+
+    conn = db_mgr.get_connection()
+    rows = conn.execute(
+        "SELECT id, display_name, base_url, extra_config_json FROM providers WHERE id = ?",
+        ("openai_compat",),
+    ).fetchall()
+    assert len(rows) == 1
+    assert rows[0]["display_name"] == "LM Studio Local"
+    assert "compat-secret-123" not in str(dict(rows[0]))
+    db_mgr.close()

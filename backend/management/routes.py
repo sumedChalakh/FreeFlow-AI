@@ -113,6 +113,10 @@ def get_provider_required_env_vars(provider_id: str) -> list[str]:
         "openrouter": ["FREEFLOW_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"],
         "together": ["FREEFLOW_TOGETHER_API_KEY", "TOGETHER_API_KEY"],
         "perplexity": ["FREEFLOW_PERPLEXITY_API_KEY", "PERPLEXITY_API_KEY"],
+        "openai_compat": [
+            "FREEFLOW_OPENAI_COMPAT_BASE_URL",
+            "FREEFLOW_OPENAI_COMPAT_API_KEY",
+        ],
     }
     return env_map.get(provider_id, [])
 

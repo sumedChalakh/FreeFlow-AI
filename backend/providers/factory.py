@@ -23,6 +23,7 @@ from .groq import GroqAdapter
 from .mistral import MistralAdapter
 from .ollama import OllamaAdapter
 from .openai import OpenAIAdapter
+from .openai_compatible import OpenAICompatibleAdapter
 from .openrouter import OpenRouterAdapter
 from .perplexity import PerplexityAdapter
 from .registry import ProviderRegistry
@@ -175,6 +176,10 @@ class ProviderFactory:
             env_base_url = resolve_env_var(
                 env_map, "FREEFLOW_PERPLEXITY_BASE_URL", "PERPLEXITY_BASE_URL"
             )
+        elif provider_id == "openai_compat":
+            env_base_url = resolve_env_var(
+                env_map, "FREEFLOW_OPENAI_COMPAT_BASE_URL", "OPENAI_COMPAT_BASE_URL"
+            )
 
         base_url = (
             env_base_url or persisted_map.get("base_url") or _DEFAULT_BASE_URLS.get(provider_id)
@@ -219,6 +224,10 @@ class ProviderFactory:
         elif provider_id == "perplexity":
             env_enabled_str = resolve_env_var(
                 env_map, "FREEFLOW_PERPLEXITY_ENABLED", "PERPLEXITY_ENABLED"
+            )
+        elif provider_id == "openai_compat":
+            env_enabled_str = resolve_env_var(
+                env_map, "FREEFLOW_OPENAI_COMPAT_ENABLED", "OPENAI_COMPAT_ENABLED"
             )
 
         if env_enabled_str is not None:
@@ -272,10 +281,36 @@ class ProviderFactory:
             api_key_str = resolve_env_var(
                 env_map, "FREEFLOW_PERPLEXITY_API_KEY", "PERPLEXITY_API_KEY"
             )
+        elif provider_id == "openai_compat":
+            api_key_str = resolve_env_var(
+                env_map, "FREEFLOW_OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_API_KEY"
+            )
+            custom_header = resolve_env_var(
+                env_map, "FREEFLOW_OPENAI_COMPAT_AUTH_HEADER", "OPENAI_COMPAT_AUTH_HEADER"
+            )
+            if custom_header:
+                extra_options["auth_header"] = custom_header
+            custom_name = resolve_env_var(
+                env_map, "FREEFLOW_OPENAI_COMPAT_DISPLAY_NAME", "OPENAI_COMPAT_DISPLAY_NAME"
+            )
+            if custom_name:
+                display_name = custom_name
+            elif display_name == "Openai_compat":
+                display_name = "OpenAI-Compatible"
 
         # Construct specific authentication strategy
         auth: ProviderAuth
-        if is_local:
+        if provider_id == "openai_compat":
+            if api_key_str:
+                secret = SecretStr(api_key_str)
+                auth_header = extra_options.get("auth_header")
+                if auth_header and auth_header.lower() != "authorization":
+                    auth = HeaderApiKeyAuth(header_name=auth_header, api_key=secret)
+                else:
+                    auth = BearerTokenAuth(token=secret)
+            else:
+                auth = NoAuth()
+        elif is_local:
             auth = BearerTokenAuth(token=SecretStr(api_key_str)) if api_key_str else NoAuth()
         elif api_key_str:
             secret = SecretStr(api_key_str)
@@ -359,6 +394,13 @@ class ProviderFactory:
                 default_base_url=base_url,
                 default_auth=config.auth,
             )
+        elif config.provider_id == "openai_compat":
+            adapter = OpenAICompatibleAdapter(
+                adapter_id="openai_compat",
+                default_base_url=base_url,
+                default_auth=config.auth,
+                auth_header=config.extra_options.get("auth_header"),
+            )
         else:
             raise ValueError(f"Unsupported provider ID {config.provider_id!r}")
 
@@ -380,6 +422,19 @@ class ProviderFactory:
                 pid,
                 env=env,
                 persisted=persisted_lookup.get(pid),
+            )
+
+        # Include generic openai_compat provider only when explicitly configured
+        env_map = env if env is not None else os.environ
+        compat_base = resolve_env_var(
+            env_map, "FREEFLOW_OPENAI_COMPAT_BASE_URL", "OPENAI_COMPAT_BASE_URL"
+        )
+        compat_persisted = persisted_lookup.get("openai_compat")
+        if compat_base or (compat_persisted and compat_persisted.get("base_url")):
+            configs["openai_compat"] = self.build_provider_config(
+                "openai_compat",
+                env=env,
+                persisted=compat_persisted,
             )
         return configs
 

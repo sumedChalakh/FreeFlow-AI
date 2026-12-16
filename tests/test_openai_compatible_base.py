@@ -520,3 +520,189 @@ async def test_http_client_ownership_and_aclose_lifecycle():
     )
     await adapter_owned.aclose()
     assert mock_client.is_closed, "Injected client must be closed when owns_http_client=True is set"
+
+
+@pytest.mark.anyio
+async def test_extra_headers_cannot_spoof_auth_header():
+    """Verify caller-supplied extra_headers cannot override Authorization or custom auth_header."""
+    captured_headers: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_headers.append(dict(request.headers))
+        return httpx.Response(200, json={"object": "list", "data": []})
+
+    adapter = OpenAICompatibleAdapter(
+        "test-spoof",
+        api_key="real-secret",
+        auth_header="X-Custom-Key",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    await adapter.list_models(
+        ProviderContext(
+            extra_headers={
+                "Authorization": "Bearer evil",
+                "x-custom-key": "spoofed",
+                "X-Safe-Header": "allowed",
+            }
+        )
+    )
+    assert captured_headers[0]["x-custom-key"] == "real-secret"
+    assert "authorization" not in {k.lower() for k in captured_headers[0]}
+    assert captured_headers[0]["x-safe-header"] == "allowed"
+
+
+@pytest.mark.anyio
+async def test_openai_compatible_against_real_local_fake_http_server():
+    """Verify OpenAICompatibleAdapter end-to-end against a real loopback fake HTTP server."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    server_state: dict[str, Any] = {
+        "next_status": 200,
+        "next_body": None,
+        "next_headers": {},
+        "delay": 0.0,
+        "requests": [],
+    }
+
+    class FakeOpenAIHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:
+            return
+
+        def _write_json(self, status: int, body: dict[str, Any], headers: dict[str, str]) -> None:
+            raw = json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            server_state["requests"].append(("GET", self.path, dict(self.headers)))
+            if server_state["delay"] > 0:
+                import time
+
+                time.sleep(server_state["delay"])
+            status = server_state["next_status"]
+            if status != 200:
+                self._write_json(status, server_state["next_body"], server_state["next_headers"])
+                return
+            self._write_json(
+                200,
+                {
+                    "object": "list",
+                    "data": [{"id": "local-qwen", "context_window": 32768}],
+                },
+                {},
+            )
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_body = self.rfile.read(length).decode("utf-8")
+            server_state["requests"].append(
+                ("POST", self.path, dict(self.headers), json.loads(raw_body))
+            )
+            if server_state["delay"] > 0:
+                import time
+
+                time.sleep(server_state["delay"])
+            status = server_state["next_status"]
+            if status != 200:
+                self._write_json(status, server_state["next_body"], server_state["next_headers"])
+                return
+            self._write_json(
+                200,
+                {
+                    "id": "chatcmpl-fake-1",
+                    "model": "local-qwen",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": "fake-server-ok"},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8},
+                },
+                {},
+            )
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOpenAIHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        base_url = f"http://127.0.0.1:{port}/v1"
+        adapter = OpenAICompatibleAdapter(
+            "fake-compat",
+            default_base_url=base_url,
+            api_key="fake-secret-key",
+            auth_header="X-Api-Key",
+        )
+
+        # 1. Health probe & model discovery
+        health = await adapter.test_connection(ProviderContext())
+        assert health.healthy is True
+        models = await adapter.list_models(ProviderContext())
+        assert len(models) == 1
+        assert models[0].id == "local-qwen"
+        assert models[0].capabilities.context_window == 32768
+        assert server_state["requests"][-1][2].get("X-Api-Key") == "fake-secret-key"
+
+        # 2. Chat completion
+        resp = await adapter.complete_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="local-qwen",
+                messages=[ChatMessage(role="user", content="ping")],
+            ),
+        )
+        assert resp.choices[0].message.content == "fake-server-ok"
+        assert resp.usage is not None and resp.usage.total_tokens == 8
+
+        # 3. Error taxonomy over real HTTP
+        for status_code, body, hdrs, exc_cls in [
+            (401, {"error": {"message": "bad key"}}, {}, AuthenticationError),
+            (403, {"error": {"message": "forbidden"}}, {}, PermissionError),
+            (404, {"error": {"message": "not found"}}, {}, ModelNotFoundError),
+            (429, {"error": {"message": "slow down"}}, {"Retry-After": "1.5"}, RateLimitError),
+            (
+                400,
+                {"error": {"message": "max context length", "code": "context_length_exceeded"}},
+                {},
+                ContextLengthError,
+            ),
+            (503, {"error": {"message": "overloaded"}}, {}, ProviderUnavailableError),
+        ]:
+            server_state["next_status"] = status_code
+            server_state["next_body"] = body
+            server_state["next_headers"] = hdrs
+            with pytest.raises(exc_cls):
+                await adapter.complete_chat(
+                    ProviderContext(),
+                    ChatCompletionRequest(
+                        model="local-qwen",
+                        messages=[ChatMessage(role="user", content="ping")],
+                    ),
+                )
+
+        # 4. Real socket timeout
+        server_state["next_status"] = 200
+        server_state["delay"] = 0.25
+        with pytest.raises(ProviderTimeoutError):
+            await adapter.complete_chat(
+                ProviderContext(timeout_seconds=0.05),
+                ChatCompletionRequest(
+                    model="local-qwen",
+                    messages=[ChatMessage(role="user", content="ping")],
+                ),
+            )
+    finally:
+        server_state["delay"] = 0.0
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)

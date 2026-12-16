@@ -1,7 +1,7 @@
 # Provider integrations
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Status:** Provider adapter interface (`backend/providers/base.py`), auth strategies (`backend/providers/auth.py`), `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`), `ProviderFactory` (`backend/providers/factory.py`), local `ollama`, `mock`, and 9 hosted adapters implemented and verified with hermetic mocks. Hosted adapters are **mock-tested, not live-verified** pending `OQ-004` primary provider selection and manual smoke tests (`P11-T2`).
+**Last updated:** 2026-12-16T18:33:42+05:30  
+**Status:** Provider adapter interface (`backend/providers/base.py`), auth strategies (`backend/providers/auth.py`), generic `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`, optional `openai_compat` registration via `FREEFLOW_OPENAI_COMPAT_BASE_URL`), `ProviderFactory`, local `ollama`, `mock`, and 9 hosted adapters implemented and verified with hermetic mocks / local fake HTTP server. Hosted adapters remain **mock-tested, not live-verified** until `P11-T2` manual smoke tests.
 
 ---
 
@@ -45,6 +45,7 @@ Do not modify core routing `if provider == ...` trees for each vendor.
 |---|---|---|---|
 | `mock` | Hermetic test fixtures (`backend/providers/mock.py`) | `NoAuth` | **Implemented & mock-tested** (tests only) |
 | `ollama` | Local runtime (`http://127.0.0.1:11434`, `/api/tags`, `/api/chat`) | `NoAuth` or optional Bearer (`FREEFLOW_OLLAMA_API_KEY`) | **Implemented & mock-tested** (local runtime supported) |
+| `openai_compat` | Generic OpenAI-compatible (`backend/providers/openai_compatible.py`, opt-in via `FREEFLOW_OPENAI_COMPAT_BASE_URL`) | `NoAuth`, Bearer, or custom `FREEFLOW_OPENAI_COMPAT_AUTH_HEADER` (`FREEFLOW_OPENAI_COMPAT_API_KEY`) | **Implemented & fake-server verified** (`P11-T1`) |
 | `openai` | `https://api.openai.com/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_OPENAI_API_KEY`, `OPENAI_API_KEY`) | **Mock-tested, not live-verified** |
 | `groq` | `https://api.groq.com/openai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_GROQ_API_KEY`, `GROQ_API_KEY`) | **Mock-tested, not live-verified** |
 | `mistral` | `https://api.mistral.ai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_MISTRAL_API_KEY`, `MISTRAL_API_KEY`) | **Mock-tested, not live-verified** |

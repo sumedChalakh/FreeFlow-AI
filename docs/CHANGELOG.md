@@ -1,8 +1,27 @@
 # Changelog
 
-**Last updated:** 2026-12-16T18:31:06+05:30  
+**Last updated:** 2026-12-16T18:33:42+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T18:33:42+05:30 — Phase 11 (`P11-T1`): Generic OpenAI-Compatible Adapter & Fake-Server Verification
+
+**Summary:** Reused `backend/providers/openai_compatible.py` (`OpenAICompatibleAdapter`) under `ponytail` rather than duplicating an adapter module, adding optional `api_key` / `auth_header` convenience parameters, header-spoofing protection in `_build_headers()`, and opt-in generic `openai_compat` endpoint support in `ProviderFactory` (registered only when `FREEFLOW_OPENAI_COMPAT_BASE_URL` is configured). Added real loopback fake HTTP server tests covering configurable base URL, custom auth headers, model discovery, chat completions, real socket timeouts, and normalized error taxonomy. Quality gate passes with 386 tests.
+
+**Changed areas / files:**
+- Modified `backend/providers/openai_compatible.py`: Added `api_key`, `auth_header`, and `_protected_header` spoofing filter in `_build_headers()`.
+- Modified `backend/providers/factory.py`: Added opt-in `openai_compat` discovery/instantiation (`FREEFLOW_OPENAI_COMPAT_BASE_URL`, `FREEFLOW_OPENAI_COMPAT_API_KEY`, `FREEFLOW_OPENAI_COMPAT_AUTH_HEADER`, `FREEFLOW_OPENAI_COMPAT_DISPLAY_NAME`, `FREEFLOW_OPENAI_COMPAT_ENABLED`).
+- Modified `backend/management/routes.py`: Added `openai_compat` required env var guidance.
+- Modified `.env.example`: Documented optional commented `FREEFLOW_OPENAI_COMPAT_*` placeholders.
+- Modified `tests/test_openai_compatible_base.py`: Added header-spoofing test and full loopback `ThreadingHTTPServer` fake-server suite.
+- Modified `tests/test_provider_factory.py`: Added `openai_compat` factory registration & zero-secret persistence test.
+- Updated `docs/PROVIDER_INTEGRATIONS.md`, `docs/MODEL_CATALOG.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can point FreeFlow AI at any custom OpenAI-compatible local or remote server via `FREEFLOW_OPENAI_COMPAT_BASE_URL` and an optional custom auth header without modifying code.
+
+**Technical impact:** Eliminated adapter duplication, closed header-spoofing gap in `OpenAICompatibleAdapter`, and verified real HTTP transport over loopback.
 
 ---
 

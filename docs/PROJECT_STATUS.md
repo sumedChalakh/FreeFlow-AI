@@ -1,10 +1,10 @@
 # Project status
 
-> **How to resume:** Phase 11 (Foundations and hosted providers) | Last completed: `P11-T0` (+ `OQ-001`/`OQ-004`) | Next task: `P11-T1` | Blockers: None for Phase 11 (`ADR-0002` awaits written approval before Phase 18).
+> **How to resume:** Phase 11 (Foundations and hosted providers) | Last completed: `P11-T1` | Next task: `P11-T2` | Blockers: None for Phase 11 (`ADR-0002` awaits written approval before Phase 18).
 
-**Last updated:** 2026-12-16T18:31:06+05:30  
-**Current milestone:** Phase 11 (`P11-T0`: Documentation reconciliation, baseline gate recording, `ADR-0002` draft, and Router Track plan) verified with 383 passing tests; ruff check, ruff format, and mypy clean (`backend/`, 44 source files).  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T18:24:01+05:30`
+**Last updated:** 2026-12-16T18:33:42+05:30  
+**Current milestone:** Phase 11 (`P11-T1`: Generic OpenAI-compatible adapter reused & hardened with fake-server tests) verified with 386 passing tests.  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T18:33:42+05:30`
 
 ---
 
@@ -15,7 +15,7 @@
 | Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 383 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (190 files), `mypy backend` clean (44 source files) |
+| Tests | 386 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (193 files), `mypy backend` clean (44 source files) |
 | License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
 | Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
@@ -188,6 +188,7 @@
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
 - **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
+- **Generic OpenAI-Compatible Endpoint (`P11-T1`):** Reused `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`) with optional `api_key`/`auth_header` parameters and header-spoofing protection in `_build_headers()`; added opt-in `openai_compat` discovery in `ProviderFactory` (active only when `FREEFLOW_OPENAI_COMPAT_BASE_URL` is configured) and management env guidance; verified against a real loopback fake HTTP server (`tests/test_openai_compatible_base.py`) and factory tests (`tests/test_provider_factory.py`).
 - **Documentation reconciliation (`P11-T0`):** Reconciled stale docs, recorded owner decisions (`OQ-005` keyring off by default, `OQ-009` FreeFlow AI name, `ADR-0002` draft for Phase 18 multi-user deployment), added Router Track Phases 11–18 to `IMPLEMENTATION_PLAN.md`, created `INTERVIEW_NOTES.md` and `RESUME_FACTS.md`, and marked the 9 hosted adapters as `mock-tested, not live-verified` in `PROVIDER_INTEGRATIONS.md`.
 
 ---
@@ -200,7 +201,7 @@
 
 ## Not started
 
-- Phase 11 tasks `P11-T1` through `P11-T4` (generic OpenAI-compat verification, two primary hosted free-tier live smoke tests, SSE streaming, optional off-by-default `keyring` credential handling).
+- Phase 11 tasks `P11-T2` through `P11-T4` (Gemini/Groq/OpenRouter official-docs verification & manual smoke script, SSE streaming, optional off-by-default `keyring` credential handling).
 - Phases 12–18 (request events, evaluation dataset & collector, learned router, evaluation report, guardrails, feedback loop, and `ADR-0002` multi-user deployment).
 - Settings dashboard view and runtime routing profile editing.
 
@@ -215,13 +216,13 @@
 
 ## Latest test status
 
-**Run on 2026-12-16T18:13+05:30 (baseline before Phase 11) and verified across commits `54f0e7d`..`8025851`:**
+**Run on 2026-12-16T18:33+05:30 (`P11-T1`):**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest` | 383 passed in 5.21s (exit 0) |
+| pytest | `uv run pytest -q` | 386 passed (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
-| ruff format | `uv run ruff format --check .` | 190 files already formatted (exit 0) |
+| ruff format | `uv run ruff format --check .` | 193 files already formatted (exit 0) |
 | mypy | `uv run mypy backend` | Success: no issues found in 44 source files (exit 0) |
 
 ---
@@ -237,9 +238,9 @@ Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 
 ## Next 1–3 recommended tasks
 
-1. `P11-T1`: Verify/expose generic `openai_compat` adapter (`OpenAICompatibleAdapter`) for configurable custom endpoints with fake-server tests.
-2. `P11-T2`: Official docs verification + manual smoke-test script for Gemini, Groq, and optional OpenRouter.
-3. `P11-T3`: Streaming (SSE) support for `/v1/chat/completions`.
+1. `P11-T2`: Official docs verification + manual smoke-test script for Gemini, Groq, and optional OpenRouter.
+2. `P11-T3`: Streaming (SSE) support for `/v1/chat/completions`.
+3. `P11-T4`: Secure credential handling (`keyring` on Windows, off by default per `OQ-005`).
 
 ---
 
