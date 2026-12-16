@@ -6,6 +6,7 @@ sanitized gateway diagnostics.
 """
 
 import re
+import time
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
@@ -69,6 +70,53 @@ def sanitize_error(message: str | None) -> str | None:
     return sanitized
 
 
+def get_provider_test_store(app: Any) -> dict[str, tuple[ProviderTestResponse, float]]:
+    """Retrieve or initialize the application-scoped provider test results store."""
+    if not hasattr(app, "state"):
+        return {}
+    store = getattr(app.state, "provider_test_results", None)
+    if not isinstance(store, dict):
+        store = {}
+        app.state.provider_test_results = store
+    return store
+
+
+def clear_provider_test_results(target_app: Any = None) -> None:
+    """Clear recorded connection test results for the given app or default app."""
+    if target_app is None:
+        try:
+            from backend.main import app as default_app
+
+            target_app = default_app
+        except ImportError:
+            return
+    if hasattr(target_app, "state"):
+        store = getattr(target_app.state, "provider_test_results", None)
+        if isinstance(store, dict):
+            store.clear()
+
+
+def get_provider_required_env_vars(provider_id: str) -> list[str]:
+    """Return recommended environment variables for configuring credentials."""
+    env_map: dict[str, list[str]] = {
+        "openai": ["FREEFLOW_OPENAI_API_KEY", "OPENAI_API_KEY"],
+        "groq": ["FREEFLOW_GROQ_API_KEY", "GROQ_API_KEY"],
+        "mistral": ["FREEFLOW_MISTRAL_API_KEY", "MISTRAL_API_KEY"],
+        "anthropic": ["FREEFLOW_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"],
+        "gemini": [
+            "FREEFLOW_GEMINI_API_KEY",
+            "FREEFLOW_GOOGLE_API_KEY",
+            "GEMINI_API_KEY",
+            "GOOGLE_API_KEY",
+        ],
+        "deepseek": ["FREEFLOW_DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"],
+        "openrouter": ["FREEFLOW_OPENROUTER_API_KEY", "OPENROUTER_API_KEY"],
+        "together": ["FREEFLOW_TOGETHER_API_KEY", "TOGETHER_API_KEY"],
+        "perplexity": ["FREEFLOW_PERPLEXITY_API_KEY", "PERPLEXITY_API_KEY"],
+    }
+    return env_map.get(provider_id, [])
+
+
 @management_router.get(
     "/providers",
     response_model=ProviderListResponse,
@@ -82,7 +130,8 @@ async def list_providers(
 ) -> ProviderListResponse:
     """Return all registered provider adapters and their non-secret configuration.
 
-    Derives data from the active ProviderRegistry and persisted non-secret configuration.
+    Derives data from the active ProviderRegistry, ModelCatalog runtime state,
+    and persisted non-secret configuration.
     Never exposes API keys, bearer tokens, or raw credential strings.
     """
     catalog_repo = getattr(request.app.state, "catalog_repo", None)
@@ -104,10 +153,58 @@ async def list_providers(
         persisted_info = saved_providers.get(adapter_id, {})
 
         display_name = persisted_info.get("display_name") or adapter_id.capitalize()
-        enabled = persisted_info.get("enabled", True)
+        enabled = getattr(adapter, "enabled", persisted_info.get("enabled", True))
         base_url = ctx.base_url or getattr(adapter, "_default_base_url", None)
-        has_credential = bool(ctx.api_key)
+
+        from backend.providers.auth import MissingAuth, NoAuth
+
+        effective_auth = (
+            ctx.auth if ctx.auth is not None else getattr(adapter, "default_auth", None)
+        )
         is_local = (adapter_id == "ollama") or getattr(adapter, "is_local", False)
+        has_credential = bool(ctx.api_key) or (
+            effective_auth is not None
+            and not isinstance(effective_auth, (NoAuth, MissingAuth))
+            and effective_auth.has_credentials
+        )
+        requires_credentials = getattr(adapter, "requires_credentials", not is_local)
+
+        if isinstance(effective_auth, MissingAuth):
+            configuration_state = "unconfigured"
+        elif is_local:
+            configuration_state = "configured"
+        elif requires_credentials:
+            configuration_state = "configured" if has_credential else "unconfigured"
+        else:
+            configuration_state = (
+                "configured"
+                if (has_credential or isinstance(effective_auth, NoAuth))
+                else "unconfigured"
+            )
+
+        test_store = get_provider_test_store(request.app)
+        # Connection health from explicit in-session test results in application state
+        if adapter_id in test_store:
+            last_test, tested_at = test_store[adapter_id]
+            connection_health = last_test.status
+            last_tested_at = tested_at
+            last_test_result = last_test.status
+            last_test_error = last_test.error
+            last_test_latency_ms = last_test.latency_ms
+        else:
+            connection_health = "not_tested"
+            last_tested_at = None
+            last_test_result = None
+            last_test_error = None
+            last_test_latency_ms = None
+
+        # Discovery state and model counts
+        disc_res = catalog.get_provider_discovery_result(adapter_id)
+        discovery_state = disc_res.discovery_state if disc_res is not None else "not_attempted"
+
+        p_entries = catalog.list_entries(provider_id=adapter_id, include_stale=True)
+        curated_count = sum(1 for e in p_entries if e.is_curated)
+        discovered_count = len(p_entries) - curated_count
 
         items.append(
             ProviderItem(
@@ -117,6 +214,16 @@ async def list_providers(
                 base_url=base_url,
                 has_credential=has_credential,
                 local=is_local,
+                configuration_state=configuration_state,
+                connection_health=connection_health,
+                last_tested_at=last_tested_at,
+                last_test_result=last_test_result,
+                last_test_error=last_test_error,
+                last_test_latency_ms=last_test_latency_ms,
+                discovery_state=discovery_state,
+                discovered_models_count=discovered_count,
+                curated_models_count=curated_count,
+                required_env_vars=get_provider_required_env_vars(adapter_id),
             )
         )
 
@@ -132,6 +239,7 @@ async def list_providers(
 )
 async def test_provider_connection(
     provider_id: str,
+    request: Request,
     _token: str = Depends(verify_token),  # noqa: B008
     catalog: ModelCatalog = Depends(get_catalog),  # noqa: B008
     registry: ProviderRegistry = Depends(get_provider_registry),  # noqa: B008
@@ -144,11 +252,23 @@ async def test_provider_connection(
             detail=f"Provider {provider_id!r} is not registered",
         )
 
+    if not getattr(adapter, "enabled", True):
+        # Disabled providers reject or skip connection testing without network activity.
+        # Connection state is preserved (connection_health="not_tested" if never tested);
+        # no test result is stored and last_tested_at is not updated.
+        return ProviderTestResponse(
+            provider_id=provider_id,
+            status="disabled",
+            latency_ms=None,
+            error=f"Provider {provider_id!r} is disabled; connection test skipped",
+        )
+
+    test_store = get_provider_test_store(request.app)
     ctx = catalog.get_provider_context(provider_id)
     try:
         health = await adapter.test_connection(ctx)
         status_str = "healthy" if health.healthy else "unhealthy"
-        return ProviderTestResponse(
+        resp = ProviderTestResponse(
             provider_id=provider_id,
             status=status_str,
             latency_ms=health.latency_ms,
@@ -160,12 +280,15 @@ async def test_provider_connection(
             provider_id=provider_id,
             error=str(exc),
         )
-        return ProviderTestResponse(
+        resp = ProviderTestResponse(
             provider_id=provider_id,
             status="error",
             latency_ms=None,
             error=sanitize_error(str(exc)),
         )
+
+    test_store[provider_id] = (resp, time.time())
+    return resp
 
 
 @management_router.get(
@@ -190,6 +313,7 @@ async def get_catalog_models(
                 model_id=entry.model_id,
                 display_name=entry.display_name,
                 is_local=entry.is_local,
+                is_curated=entry.is_curated,
                 capabilities=ModelCapabilitySchema(
                     supports_streaming=entry.capabilities.supports_streaming,
                     supports_tools=entry.capabilities.supports_tools,
@@ -234,6 +358,9 @@ async def refresh_catalog(
                 models_count=result.models_count,
                 error=sanitize_error(result.error),
                 timestamp=result.timestamp,
+                discovery_state=result.discovery_state,
+                discovered_count=result.discovered_count,
+                curated_count=result.curated_count,
             )
         )
     else:
@@ -246,6 +373,9 @@ async def refresh_catalog(
                     models_count=r.models_count,
                     error=sanitize_error(r.error),
                     timestamp=r.timestamp,
+                    discovery_state=r.discovery_state,
+                    discovered_count=r.discovered_count,
+                    curated_count=r.curated_count,
                 )
             )
 

@@ -918,3 +918,110 @@ def test_profiles_and_diagnostics_do_not_implicitly_probe_or_refresh(monkeypatch
         # Ensure no discovery or probes were triggered
         assert mock_adapter.discovery_call_count == 0
         assert mock_adapter.probe_call_count == 0
+
+
+def test_dashboard_unconfigured_guidance_present_in_js_and_css(client):
+    """Dashboard JS and CSS provide accessible guidance for unconfigured cloud providers."""
+    res_js = client.get("/dashboard/static/dashboard.js")
+    assert res_js.status_code == status.HTTP_200_OK
+    js_text = res_js.text
+    assert "unconfigured-guidance" in js_text
+    assert "Configuration Guidance" in js_text
+    assert "required_env_vars" in js_text
+
+    res_css = client.get("/dashboard/static/dashboard.css")
+    assert res_css.status_code == status.HTTP_200_OK
+    css_text = res_css.text
+    assert ".unconfigured-guidance" in css_text
+    assert ".guidance-title" in css_text
+    assert ".guidance-desc" in css_text
+
+
+def test_dashboard_curated_and_live_discovered_badges_present_in_js_and_css(client):
+    """Dashboard distinguishes curated fallback models from live discovered models."""
+    res_js = client.get("/dashboard/static/dashboard.js")
+    assert res_js.status_code == status.HTTP_200_OK
+    js_text = res_js.text
+    assert "badge-curated" in js_text
+    assert "Curated Fallback" in js_text
+    assert "badge-discovered" in js_text
+    assert "Live Discovered" in js_text
+    assert "is_curated" in js_text
+
+    res_css = client.get("/dashboard/static/dashboard.css")
+    assert res_css.status_code == status.HTTP_200_OK
+    css_text = res_css.text
+    assert ".badge-curated" in css_text
+    assert ".badge-discovered" in css_text
+
+
+def test_dashboard_operational_state_indicators_present_in_js(client):
+    """Dashboard JS implements independent operational state rendering."""
+    res_js = client.get("/dashboard/static/dashboard.js")
+    assert res_js.status_code == status.HTTP_200_OK
+    js_text = res_js.text
+    assert "configuration_state" in js_text
+    assert "Unconfigured" in js_text
+    assert "Configured" in js_text
+    assert "Not Tested" in js_text
+    assert "discovered_models_count" in js_text
+    assert "curated_models_count" in js_text
+    assert "discovery_state" in js_text
+
+
+def test_provider_test_connection_disabled_contract(monkeypatch):
+    """POST /api/providers/{id}/test on disabled provider returns disabled status without probe."""
+    test_token = "dashboard-disabled-token-1122"
+    monkeypatch.setenv("FREEFLOW_API_TOKEN", test_token)
+
+    import backend.main as main_module
+    from backend.catalog.service import ModelCatalog as Cat
+    from backend.config import Settings
+    from backend.providers.registry import ProviderRegistry as Reg
+
+    main_module.settings = Settings()
+    reg = Reg()
+    disabled_adapter = ControllableMockAdapter("disabled_mock", healthy=True)
+    disabled_adapter.enabled = False
+    reg.register(disabled_adapter)
+
+    cat = Cat(registry=reg)
+    cat.set_provider_context("disabled_mock", ProviderContext(base_url="http://mock.test"))
+
+    app.state.registry = reg
+    app.state.catalog = cat
+
+    try:
+        with TestClient(app) as test_client:
+            res = test_client.post(
+                "/api/providers/disabled_mock/test",
+                headers={"Authorization": f"Bearer {test_token}"},
+            )
+            assert res.status_code == status.HTTP_200_OK
+            data = res.json()
+            assert data["provider_id"] == "disabled_mock"
+            assert data["status"] == "disabled"
+            assert data["latency_ms"] is None
+            assert "disabled" in data["error"].lower()
+            assert disabled_adapter.probe_call_count == 0
+    finally:
+        app.state.registry = None
+        app.state.catalog = None
+
+
+def test_dashboard_js_disabled_and_loading_states(client):
+    """Dashboard JS contains disabled probe rendering and robust loading state guards."""
+    res_js = client.get("/dashboard/static/dashboard.js")
+    assert res_js.status_code == status.HTTP_200_OK
+    js_text = res_js.text
+
+    # Disabled probe status rendering
+    assert "probeRes.status === 'disabled'" in js_text
+    assert "connBadge.textContent = 'Disabled'" in js_text
+    assert "probeBadge.textContent = 'Disabled'" in js_text
+
+    # Loading states
+    assert "isProbing" in js_text
+    assert "Testing..." in js_text
+    assert "activeProbes" in js_text
+    assert "isRefreshingCatalog" in js_text

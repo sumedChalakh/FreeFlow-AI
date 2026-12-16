@@ -532,14 +532,15 @@
       row.appendChild(urlCell);
 
       // Credentials Presence
+      const isConfigured = p.configuration_state === 'configured' || (p.local || p.has_credential);
       const credCell = document.createElement('td');
       const credBadge = document.createElement('span');
-      credBadge.className = 'badge badge-neutral';
-      credBadge.textContent = p.has_credential ? 'Configured' : 'None';
+      credBadge.className = isConfigured ? 'badge badge-neutral' : 'badge badge-warning';
+      credBadge.textContent = isConfigured ? 'Configured' : 'Missing';
       credCell.appendChild(credBadge);
       row.appendChild(credCell);
 
-      // Connection Status (derives from probe results map if tested)
+      // Connection Status (derives from probe results map if tested, or server state)
       const statusCell = document.createElement('td');
       const connBadge = document.createElement('span');
       const probeRes = providerProbeResults.get(p.id);
@@ -554,9 +555,23 @@
         } else if (probeRes.status === 'unhealthy') {
           connBadge.className = 'badge badge-warning';
           connBadge.textContent = 'Unhealthy';
+        } else if (probeRes.status === 'disabled') {
+          connBadge.className = 'badge badge-neutral';
+          connBadge.textContent = 'Disabled';
         } else {
           connBadge.className = 'badge badge-error';
           connBadge.textContent = 'Error';
+        }
+      } else if (p.connection_health && p.connection_health !== 'not_tested') {
+        if (p.connection_health === 'healthy') {
+          connBadge.className = 'badge badge-success';
+          connBadge.textContent = 'Healthy';
+        } else if (p.connection_health === 'unhealthy') {
+          connBadge.className = 'badge badge-warning';
+          connBadge.textContent = 'Unhealthy';
+        } else {
+          connBadge.className = 'badge badge-error';
+          connBadge.textContent = 'Unknown';
         }
       } else {
         connBadge.className = 'badge badge-neutral';
@@ -602,6 +617,8 @@
       name.textContent = p.display_name || p.id;
       titleGroup.appendChild(name);
 
+      const isConfigured = p.configuration_state === 'configured' || (p.local || p.has_credential);
+
       const badges = document.createElement('div');
       badges.className = 'provider-badges';
 
@@ -619,6 +636,11 @@
       enabledBadge.className = p.enabled ? 'badge badge-neutral' : 'badge badge-error';
       enabledBadge.textContent = p.enabled ? 'Enabled' : 'Disabled';
       badges.appendChild(enabledBadge);
+
+      const configBadge = document.createElement('span');
+      configBadge.className = isConfigured ? 'badge badge-success' : 'badge badge-warning';
+      configBadge.textContent = isConfigured ? 'Configured' : 'Unconfigured';
+      badges.appendChild(configBadge);
 
       titleGroup.appendChild(badges);
       header.appendChild(titleGroup);
@@ -649,12 +671,87 @@
       credLabel.textContent = 'Credentials';
       const credVal = document.createElement('span');
       credVal.className = 'provider-meta-value';
-      credVal.textContent = p.has_credential ? 'Configured' : 'None';
+      credVal.textContent = isConfigured ? 'Configured' : 'Missing';
       credRow.appendChild(credLabel);
       credRow.appendChild(credVal);
       metaList.appendChild(credRow);
 
+      // Models count row
+      const modelsRow = document.createElement('div');
+      modelsRow.className = 'provider-meta-row';
+      const modelsLabel = document.createElement('span');
+      modelsLabel.className = 'provider-meta-label';
+      modelsLabel.textContent = 'Models';
+      const modelsVal = document.createElement('span');
+      modelsVal.className = 'provider-meta-value';
+      const discCount = p.discovered_models_count || 0;
+      const curCount = p.curated_models_count || 0;
+      modelsVal.textContent = `${discCount} discovered • ${curCount} curated`;
+      modelsRow.appendChild(modelsLabel);
+      modelsRow.appendChild(modelsVal);
+      metaList.appendChild(modelsRow);
+
+      // Discovery State row
+      const discRow = document.createElement('div');
+      discRow.className = 'provider-meta-row';
+      const discLabel = document.createElement('span');
+      discLabel.className = 'provider-meta-label';
+      discLabel.textContent = 'Discovery';
+      const discBadge = document.createElement('span');
+      const dState = p.discovery_state || 'not_attempted';
+      if (dState === 'success') {
+        discBadge.className = 'badge badge-success';
+        discBadge.textContent = 'Success';
+      } else if (dState === 'empty_success') {
+        discBadge.className = 'badge badge-neutral';
+        discBadge.textContent = 'Empty';
+      } else if (dState === 'failed') {
+        discBadge.className = 'badge badge-error';
+        discBadge.textContent = 'Failed';
+      } else if (dState === 'unsupported') {
+        discBadge.className = 'badge badge-neutral';
+        discBadge.textContent = 'Unsupported';
+      } else {
+        discBadge.className = 'badge badge-neutral';
+        discBadge.textContent = 'Not Attempted';
+      }
+      discRow.appendChild(discLabel);
+      discRow.appendChild(discBadge);
+      metaList.appendChild(discRow);
+
       card.appendChild(metaList);
+
+      // Unconfigured provider guidance
+      if (!isConfigured && !p.local && p.required_env_vars && p.required_env_vars.length > 0) {
+        const guidanceBox = document.createElement('div');
+        guidanceBox.className = 'unconfigured-guidance';
+        const guidanceTitle = document.createElement('div');
+        guidanceTitle.className = 'guidance-title';
+        guidanceTitle.textContent = 'Configuration Guidance';
+        guidanceBox.appendChild(guidanceTitle);
+
+        const guidanceDesc = document.createElement('p');
+        guidanceDesc.className = 'guidance-desc';
+        guidanceDesc.textContent = 'Set environment variable ';
+
+        p.required_env_vars.forEach((v, idx) => {
+          if (idx > 0) {
+            const orSpan = document.createElement('span');
+            orSpan.textContent = ' or ';
+            guidanceDesc.appendChild(orSpan);
+          }
+          const codeEl = document.createElement('code');
+          codeEl.className = 'table-code';
+          codeEl.textContent = v;
+          guidanceDesc.appendChild(codeEl);
+        });
+
+        const trailingSpan = document.createElement('span');
+        trailingSpan.textContent = ' to configure credentials for this provider.';
+        guidanceDesc.appendChild(trailingSpan);
+        guidanceBox.appendChild(guidanceDesc);
+        card.appendChild(guidanceBox);
+      }
 
       // 3. Probe Status Box
       const probeBox = document.createElement('div');
@@ -717,6 +814,20 @@
           const timeText = document.createElement('span');
           timeText.textContent = `Attempted: ${probeRes.timestamp.toLocaleTimeString()}`;
           probeDetails.appendChild(timeText);
+        } else if (probeRes.status === 'disabled') {
+          probeBadge.className = 'badge badge-neutral';
+          probeBadge.textContent = 'Disabled';
+
+          if (probeRes.error) {
+            const errDiv = document.createElement('div');
+            errDiv.className = 'probe-error-msg';
+            errDiv.textContent = probeRes.error;
+            probeDetails.appendChild(errDiv);
+          }
+
+          const timeText = document.createElement('span');
+          timeText.textContent = `Skipped: ${probeRes.timestamp.toLocaleTimeString()}`;
+          probeDetails.appendChild(timeText);
         } else {
           probeBadge.className = 'badge badge-error';
           probeBadge.textContent = 'Error';
@@ -732,11 +843,42 @@
           timeText.textContent = `Attempted: ${probeRes.timestamp.toLocaleTimeString()}`;
           probeDetails.appendChild(timeText);
         }
+      } else if (p.connection_health && p.connection_health !== 'not_tested') {
+        if (p.connection_health === 'healthy') {
+          probeBadge.className = 'badge badge-success';
+          probeBadge.textContent = 'Healthy';
+        } else if (p.connection_health === 'unhealthy') {
+          probeBadge.className = 'badge badge-warning';
+          probeBadge.textContent = 'Unhealthy';
+        } else {
+          probeBadge.className = 'badge badge-error';
+          probeBadge.textContent = 'Unknown';
+        }
+
+        if (p.last_test_latency_ms !== null && p.last_test_latency_ms !== undefined) {
+          const latText = document.createElement('span');
+          latText.textContent = `Roundtrip: ${p.last_test_latency_ms.toFixed(1)} ms`;
+          probeDetails.appendChild(latText);
+        }
+
+        if (p.last_test_error) {
+          const errDiv = document.createElement('div');
+          errDiv.className = 'probe-error-msg';
+          errDiv.textContent = p.last_test_error;
+          probeDetails.appendChild(errDiv);
+        }
+
+        if (p.last_tested_at) {
+          const d = new Date(p.last_tested_at * 1000);
+          const timeText = document.createElement('span');
+          timeText.textContent = `Last tested: ${d.toLocaleTimeString()}`;
+          probeDetails.appendChild(timeText);
+        }
       } else {
         probeBadge.className = 'badge badge-neutral';
-        probeBadge.textContent = 'Unchecked';
+        probeBadge.textContent = 'Not Tested';
         const uncheckMsg = document.createElement('span');
-        uncheckMsg.textContent = 'Not tested in this session.';
+        uncheckMsg.textContent = 'Connection check has not been run in this session.';
         probeDetails.appendChild(uncheckMsg);
       }
 
@@ -821,6 +963,24 @@
       activeProbes.delete(providerId);
       renderProvidersCards(cachedProviders);
       renderProvidersTable(cachedProviders);
+      // Synchronize backend operational state to cachedProviders
+      if (apiToken) {
+        fetch('/api/providers', {
+          headers: {
+            'Authorization': `Bearer ${apiToken}`,
+            'Accept': 'application/json',
+          },
+        })
+          .then(r => (r && r.ok ? r.json() : null))
+          .then(data => {
+            if (data && data.data) {
+              cachedProviders = data.data;
+              renderProvidersCards(cachedProviders);
+              renderProvidersTable(cachedProviders);
+            }
+          })
+          .catch(() => {});
+      }
     }
   }
 
@@ -968,6 +1128,19 @@
       }
       badgeRow.appendChild(statusBadge);
 
+      // Origin badge (Curated Fallback vs Live Discovered)
+      const originBadge = document.createElement('span');
+      if (entry.is_curated) {
+        originBadge.className = 'badge badge-curated';
+        originBadge.textContent = 'Curated Fallback';
+        originBadge.title = 'Statically curated model metadata; live availability not dynamically verified';
+      } else {
+        originBadge.className = 'badge badge-discovered';
+        originBadge.textContent = 'Live Discovered';
+        originBadge.title = 'Discovered dynamically from provider endpoint';
+      }
+      badgeRow.appendChild(originBadge);
+
       header.appendChild(badgeRow);
       card.appendChild(header);
 
@@ -987,6 +1160,19 @@
       provItem.appendChild(provLabel);
       provItem.appendChild(provVal);
       metaGrid.appendChild(provItem);
+
+      // Origin item
+      const originItem = document.createElement('div');
+      originItem.className = 'model-meta-item';
+      const originLabel = document.createElement('span');
+      originLabel.className = 'model-meta-label';
+      originLabel.textContent = 'Origin';
+      const originVal = document.createElement('span');
+      originVal.className = 'model-meta-value';
+      originVal.textContent = entry.is_curated ? 'Curated Catalog' : 'Live Discovery';
+      originItem.appendChild(originLabel);
+      originItem.appendChild(originVal);
+      metaGrid.appendChild(originItem);
 
       // Model ID item
       const idItem = document.createElement('div');
@@ -1190,6 +1376,8 @@
 
         // Re-fetch catalog entries so newly discovered/confirmed models update on screen
         await fetchCatalogData();
+        // Also refresh provider counts and operational status
+        fetchDashboardData().catch(() => {});
       } else {
         const errJson = await res.json().catch(() => null);
         const errDetail = (errJson && errJson.error && errJson.error.message)

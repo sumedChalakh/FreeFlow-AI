@@ -21,6 +21,39 @@ class ProviderItem(BaseModel):
     local: bool = Field(
         default=False, description="Whether this provider runs locally (e.g. Ollama)"
     )
+    configuration_state: str = Field(
+        default="configured",
+        description="Configuration status ('configured' or 'unconfigured')",
+    )
+    connection_health: str = Field(
+        default="not_tested",
+        description="Connection status ('healthy', 'unhealthy', 'not_tested', 'unknown')",
+    )
+    last_tested_at: float | None = Field(
+        default=None, description="Unix timestamp of last connection probe"
+    )
+    last_test_result: str | None = Field(
+        default=None, description="Status result of last connection probe"
+    )
+    last_test_error: str | None = Field(
+        default=None, description="Sanitized error from last connection probe"
+    )
+    last_test_latency_ms: float | None = Field(
+        default=None, description="Roundtrip latency in milliseconds from last connection probe"
+    )
+    discovery_state: str = Field(
+        default="not_attempted",
+        description="Discovery status (success, empty_success, failed, unsupported, not_attempted)",
+    )
+    discovered_models_count: int = Field(
+        default=0, description="Count of live-discovered models available"
+    )
+    curated_models_count: int = Field(
+        default=0, description="Count of statically curated models available"
+    )
+    required_env_vars: list[str] = Field(
+        default_factory=list, description="Guidance list of environment variables for credentials"
+    )
 
 
 class ProviderListResponse(BaseModel):
@@ -34,7 +67,8 @@ class ProviderTestResponse(BaseModel):
 
     provider_id: str = Field(..., description="Tested provider identifier")
     status: str = Field(
-        ..., description="Connectivity health status ('healthy', 'unhealthy', 'error')"
+        ...,
+        description="Connectivity health status ('healthy', 'unhealthy', 'error', 'disabled')",
     )
     latency_ms: float | None = Field(
         default=None, description="Roundtrip check latency in milliseconds, if measured"
@@ -65,6 +99,10 @@ class CatalogModelItem(BaseModel):
     model_id: str = Field(..., description="Raw model identifier from provider")
     display_name: str = Field(..., description="Human-readable model name")
     is_local: bool = Field(default=False, description="Whether model runs on local hardware")
+    is_curated: bool = Field(
+        default=False,
+        description="Whether model metadata is statically curated rather than live verified",
+    )
     capabilities: ModelCapabilitySchema = Field(..., description="Model capabilities")
     is_stale: bool = Field(
         default=False, description="True if omitted from latest discovery or awaiting fresh refresh"
@@ -100,6 +138,12 @@ class ProviderRefreshSummary(BaseModel):
     models_count: int = Field(..., description="Number of models discovered or retained")
     error: str | None = Field(default=None, description="Sanitized error message if refresh failed")
     timestamp: float = Field(..., description="Unix timestamp of refresh execution")
+    discovery_state: str = Field(
+        default="success",
+        description="Outcome category ('success', 'empty_success', 'failed', 'unsupported')",
+    )
+    discovered_count: int = Field(default=0, description="Number of live-discovered models")
+    curated_count: int = Field(default=0, description="Number of statically curated models")
 
 
 class CatalogRefreshResponse(BaseModel):
