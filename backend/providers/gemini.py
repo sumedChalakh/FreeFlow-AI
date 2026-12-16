@@ -216,28 +216,64 @@ class GeminiAdapter(ProviderAdapter):
                 await client.aclose()
 
     async def list_models(self, context: ProviderContext) -> list[ProviderModel]:
-        """Discover Gemini models via /models endpoint with curated fallback."""
+        """Discover Gemini models via /models endpoint with pagination."""
         auth = self._resolve_auth(context)
         if not auth.has_credentials:
-            return self._get_curated_models(context)
+            raise AuthenticationError(
+                f"Credentials not configured for provider {self.adapter_id!r}",
+                provider_id=self.adapter_id,
+            )
 
         client, should_close = self._create_client(context)
         base_url = self._resolve_base_url(context)
-        url = f"{base_url}/models"
+        headers = self._build_headers(context)
+        models: list[ProviderModel] = []
+        page_token: str | None = None
 
         try:
-            req = client.build_request("GET", url, headers=self._build_headers(context))
-            req = await auth.apply(req)
-            resp = await client.send(req)
+            while True:
+                url = f"{base_url}/models"
+                params: dict[str, str] = {}
+                if page_token:
+                    params["pageToken"] = page_token
+                req = client.build_request("GET", url, headers=headers, params=params)
+                req = await auth.apply(req)
+                resp = await client.send(req)
 
-            if resp.status_code == 200:
-                data = resp.json()
+                if resp.status_code >= 400:
+                    self._handle_gemini_error(resp)
+
+                try:
+                    data = resp.json()
+                except Exception as exc:
+                    raise MalformedResponseError(
+                        f"Invalid JSON in Gemini model discovery: {exc}",
+                        provider_id=self.adapter_id,
+                    ) from exc
+
                 raw_models = data.get("models")
-                if isinstance(raw_models, list):
-                    return self._parse_models_response(raw_models)
-            return self._get_curated_models(context)
-        except Exception:
-            return self._get_curated_models(context)
+                if not isinstance(raw_models, list):
+                    raise MalformedResponseError(
+                        "Gemini model discovery response missing 'models' list",
+                        provider_id=self.adapter_id,
+                    )
+
+                models.extend(self._parse_models_response(raw_models))
+                page_token = data.get("nextPageToken")
+                if not page_token:
+                    break
+
+            return models
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise ProviderUnavailableError(
+                f"Cannot connect to Gemini: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                f"Gemini request timed out after {context.timeout_seconds}s",
+                provider_id=self.adapter_id,
+            ) from exc
         finally:
             if should_close:
                 await client.aclose()
@@ -252,9 +288,9 @@ class GeminiAdapter(ProviderAdapter):
             # Strip "models/" prefix if present
             model_id = raw_name[7:] if raw_name.startswith("models/") else raw_name
 
-            # Filter to models that support text/chat generation
+            # Filter strictly to models supporting generateContent (excludes embedding/aqa models)
             methods = item.get("supportedGenerationMethods", [])
-            if "generateContent" not in methods and "createChat" not in methods:
+            if "generateContent" not in methods:
                 continue
 
             display_name = item.get("displayName") or model_id
@@ -267,6 +303,7 @@ class GeminiAdapter(ProviderAdapter):
                     provider_id=self.adapter_id,
                     display_name=display_name,
                     capabilities=caps,
+                    is_curated=False,
                 )
             )
         return models
@@ -316,6 +353,7 @@ class GeminiAdapter(ProviderAdapter):
                         supports_vision=caps.get("supports_vision", True),
                         context_window=caps.get("context_window"),
                     ),
+                    is_curated=True,
                 )
             )
         return models
@@ -327,14 +365,28 @@ class GeminiAdapter(ProviderAdapter):
 
         for msg in request.messages:
             if msg.role == "system":
-                system_parts.append(msg.content)
-            elif msg.role in ("user", "assistant"):
-                # OpenAI 'assistant' maps to Gemini 'model'
-                role = "model" if msg.role == "assistant" else "user"
+                if msg.content:
+                    system_parts.append(msg.content)
+                continue
+
+            if msg.role not in ("user", "assistant"):
+                raise InvalidRequestError(
+                    f"Unsupported message role {msg.role!r} for Gemini adapter",
+                    provider_id=self.adapter_id,
+                )
+
+            # OpenAI 'assistant' maps to Gemini 'model'
+            role = "model" if msg.role == "assistant" else "user"
+            content_text = msg.content if msg.content.strip() else " "
+
+            # Merge consecutive turns of the same role to respect strict alternating order
+            if contents and contents[-1]["role"] == role:
+                contents[-1]["parts"].append({"text": content_text})
+            else:
                 contents.append(
                     {
                         "role": role,
-                        "parts": [{"text": msg.content}],
+                        "parts": [{"text": content_text}],
                     }
                 )
 
@@ -348,6 +400,13 @@ class GeminiAdapter(ProviderAdapter):
             gen_config["temperature"] = request.temperature
         if request.max_tokens is not None:
             gen_config["maxOutputTokens"] = request.max_tokens
+        if request.top_p is not None:
+            gen_config["topP"] = request.top_p
+        if request.stop is not None:
+            if isinstance(request.stop, str):
+                gen_config["stopSequences"] = [request.stop]
+            else:
+                gen_config["stopSequences"] = list(request.stop)
 
         if gen_config:
             payload["generationConfig"] = gen_config

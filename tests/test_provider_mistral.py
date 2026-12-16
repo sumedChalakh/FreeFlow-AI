@@ -245,3 +245,45 @@ async def test_mistral_client_lifecycle_and_secrets():
 
     await adapter.aclose()
     assert not mock_client.is_closed
+
+
+@pytest.mark.anyio
+async def test_mistral_embed_models_filtered():
+    """Verify embedding models and non-chat models are excluded from Mistral discovery."""
+    payload = {
+        "data": [
+            {"id": "mistral-embed", "capabilities": {"completion_chat": False}},
+            {"id": "mistral-moderation-latest", "capabilities": {"completion_chat": False}},
+            {"id": "mistral-large-latest", "capabilities": {"completion_chat": True}},
+        ]
+    }
+    mock_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+    )
+    try:
+        adapter = MistralAdapter(api_key="mis-test", http_client=mock_client)
+        models = await adapter.list_models(ProviderContext())
+        assert len(models) == 1
+        assert models[0].id == "mistral-large-latest"
+        assert models[0].is_curated is False
+    finally:
+        await mock_client.aclose()
+
+
+@pytest.mark.anyio
+async def test_mistral_curated_and_empty_discovery():
+    """Verify is_curated distinction and empty discovery behavior."""
+    adapter = MistralAdapter(api_key="mis-test")
+    curated = adapter._get_curated_models(ProviderContext())
+    assert len(curated) > 0
+    assert all(m.is_curated is True for m in curated)
+
+    mock_empty = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"data": []}))
+    )
+    try:
+        adapter_empty = MistralAdapter(api_key="mis-test", http_client=mock_empty)
+        discovered = await adapter_empty.list_models(ProviderContext())
+        assert discovered == []
+    finally:
+        await mock_empty.aclose()

@@ -65,6 +65,19 @@ _KNOWN_OPENAI_CAPABILITIES: dict[str, dict[str, Any]] = {
 }
 
 
+_NON_CHAT_PREFIXES: tuple[str, ...] = (
+    "text-embedding",
+    "whisper",
+    "tts",
+    "dall-e",
+    "babbage",
+    "davinci",
+    "text-moderation",
+    "moderation",
+    "canary",
+)
+
+
 class OpenAIAdapter(OpenAICompatibleAdapter):
     """Adapter for official OpenAI inference endpoints."""
 
@@ -119,6 +132,11 @@ class OpenAIAdapter(OpenAICompatibleAdapter):
         # Fallback to general base class heuristic without fabricating unknown values
         return super()._detect_model_capabilities(model_id, raw_item)
 
+    def _is_chat_model(self, model_id: str, raw_item: dict[str, Any]) -> bool:
+        """Filter out embeddings, audio, image generation, and moderation models."""
+        norm_id = model_id.lower()
+        return not any(norm_id.startswith(prefix) for prefix in _NON_CHAT_PREFIXES)
+
     def _get_curated_models(self, context: ProviderContext) -> list[ProviderModel]:
         """Curated list of standard OpenAI models used when live discovery is unavailable."""
         models: list[ProviderModel] = []
@@ -134,6 +152,7 @@ class OpenAIAdapter(OpenAICompatibleAdapter):
                         supports_vision=caps.get("supports_vision", False),
                         context_window=caps.get("context_window"),
                     ),
+                    is_curated=True,
                 )
             )
         return models

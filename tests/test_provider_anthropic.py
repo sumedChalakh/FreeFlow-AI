@@ -22,6 +22,7 @@ from backend.providers.base import ChatCompletionRequest, ChatMessage, ProviderC
 from backend.providers.errors import (
     AuthenticationError,
     ContextLengthError,
+    InvalidRequestError,
     ModelNotFoundError,
     PermissionError,
     ProviderTimeoutError,
@@ -339,3 +340,241 @@ async def test_anthropic_client_lifecycle_and_secret_redaction():
 
     await adapter.aclose()
     assert not mock_client.is_closed
+
+
+@pytest.mark.anyio
+async def test_anthropic_unsupported_role_rejected():
+    """Verify tool/function or unknown roles raise InvalidRequestError rather than being dropped."""
+    adapter = AnthropicAdapter(api_key="sk-ant-test")
+    req = ChatCompletionRequest(
+        model="claude-3-5-sonnet-20241022",
+        messages=[
+            ChatMessage(role="user", content="Call tool"),
+            ChatMessage(role="tool", content='{"result": "ok"}'),
+        ],
+    )
+    with pytest.raises(InvalidRequestError) as exc_info:
+        await adapter.complete_chat(ProviderContext(), req)
+    assert "Unsupported message role 'tool'" in str(exc_info.value)
+
+
+@pytest.mark.anyio
+async def test_anthropic_consecutive_messages_merged():
+    """Verify consecutive user or assistant messages merge to respect alternation constraint."""
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured_payload.update(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_alt",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "merged"}],
+                "model": "claude-3-5-sonnet-20241022",
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 10, "output_tokens": 5},
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = AnthropicAdapter(api_key="sk-ant-test", http_client=mock_client)
+
+    req = ChatCompletionRequest(
+        model="claude-3-5-sonnet-20241022",
+        messages=[
+            ChatMessage(role="user", content="First turn"),
+            ChatMessage(role="user", content="Second turn"),
+            ChatMessage(role="assistant", content="Answer part 1"),
+            ChatMessage(role="assistant", content="Answer part 2"),
+            ChatMessage(role="user", content="Final question"),
+        ],
+    )
+
+    await adapter.complete_chat(ProviderContext(), req)
+    messages = captured_payload["messages"]
+    assert len(messages) == 3
+    assert messages[0] == {"role": "user", "content": "First turn\n\nSecond turn"}
+    assert messages[1] == {"role": "assistant", "content": "Answer part 1\n\nAnswer part 2"}
+    assert messages[2] == {"role": "user", "content": "Final question"}
+
+
+@pytest.mark.anyio
+async def test_anthropic_empty_content_handled_safely():
+    """Verify empty message content is normalized safely to avoid Anthropic 400 rejection."""
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured_payload.update(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_empty",
+                "role": "assistant",
+                "content": [{"type": "text", "text": "ok"}],
+                "model": "claude-3-5-sonnet-20241022",
+                "stop_reason": "end_turn",
+                "usage": {"input_tokens": 5, "output_tokens": 2},
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = AnthropicAdapter(api_key="sk-ant-test", http_client=mock_client)
+
+    req = ChatCompletionRequest(
+        model="claude-3-5-sonnet-20241022",
+        messages=[ChatMessage(role="user", content="   ")],
+    )
+
+    await adapter.complete_chat(ProviderContext(), req)
+    assert captured_payload["messages"][0]["content"] == " "
+
+
+@pytest.mark.anyio
+async def test_anthropic_model_discovery_pagination():
+    """Verify list_models iterates across pages using has_more and after_id cursor."""
+    page_calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page_calls.append(str(request.url))
+        after_id = request.url.params.get("after_id")
+        if after_id is None:
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "claude-3-5-sonnet-20241022", "display_name": "Claude 3.5 Sonnet"},
+                    ],
+                    "has_more": True,
+                    "last_id": "claude-3-5-sonnet-20241022",
+                },
+            )
+        if after_id == "claude-3-5-sonnet-20241022":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "claude-3-5-haiku-20241022", "display_name": "Claude 3.5 Haiku"},
+                    ],
+                    "has_more": False,
+                    "last_id": "claude-3-5-haiku-20241022",
+                },
+            )
+        return httpx.Response(400, json={"error": "Unexpected cursor"})
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = AnthropicAdapter(api_key="sk-ant-test", http_client=mock_client)
+
+    models = await adapter.list_models(ProviderContext())
+    assert len(models) == 2
+    assert [m.id for m in models] == ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"]
+    assert all(not m.is_curated for m in models)
+    assert len(page_calls) == 2
+
+
+@pytest.mark.anyio
+async def test_anthropic_discovery_failure_raises():
+    """Verify discovery failure (401/403/500/timeout) raises and never falls back to curated."""
+
+    def handler_401(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            401,
+            json={"error": {"type": "authentication_error", "message": "bad key"}},
+        )
+
+    adapter = AnthropicAdapter(
+        api_key="sk-ant-test",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler_401)),
+    )
+    with pytest.raises(AuthenticationError):
+        await adapter.list_models(ProviderContext())
+
+    def handler_500(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"error": {"message": "internal error"}})
+
+    adapter_500 = AnthropicAdapter(
+        api_key="sk-ant-test",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler_500)),
+    )
+    with pytest.raises(ProviderUnavailableError):
+        await adapter_500.list_models(ProviderContext())
+
+
+@pytest.mark.anyio
+async def test_anthropic_unconfigured_discovery_raises():
+    """Verify list_models without credentials raises AuthenticationError with zero network calls."""
+    adapter = AnthropicAdapter(api_key=None)
+    with pytest.raises(AuthenticationError) as exc_info:
+        await adapter.list_models(ProviderContext())
+    assert "Credentials not configured" in str(exc_info.value)
+
+
+@pytest.mark.anyio
+async def test_anthropic_empty_discovery():
+    """Verify empty API response returns empty list, distinguishable from curated models."""
+    mock_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"data": []}))
+    )
+    adapter = AnthropicAdapter(api_key="sk-ant-test", http_client=mock_client)
+    models = await adapter.list_models(ProviderContext())
+    assert models == []
+
+
+@pytest.mark.anyio
+async def test_anthropic_curated_models_marked_curated():
+    """Verify curated models carry is_curated=True."""
+    adapter = AnthropicAdapter(api_key="sk-ant-test")
+    curated = adapter._get_curated_models(ProviderContext())
+    assert len(curated) > 0
+    assert all(m.is_curated is True for m in curated)
+
+
+@pytest.mark.anyio
+async def test_anthropic_max_tokens_override_and_configurable_default():
+    """Verify user max_tokens is preserved and configurable default_max_tokens applies."""
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_tok",
+                "content": [{"type": "text", "text": "ok"}],
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = AnthropicAdapter(
+        api_key="sk-ant-test",
+        default_max_tokens=8192,
+        http_client=mock_client,
+    )
+
+    # 1. Custom default applied when request max_tokens is None
+    await adapter.complete_chat(
+        ProviderContext(),
+        ChatCompletionRequest(
+            model="claude-3-5-sonnet-20241022",
+            messages=[ChatMessage(role="user", content="hi")],
+        ),
+    )
+    assert captured[0]["max_tokens"] == 8192
+
+    # 2. User max_tokens explicitly preserved
+    await adapter.complete_chat(
+        ProviderContext(),
+        ChatCompletionRequest(
+            model="claude-3-5-sonnet-20241022",
+            messages=[ChatMessage(role="user", content="hi")],
+            max_tokens=150,
+        ),
+    )
+    assert captured[1]["max_tokens"] == 150

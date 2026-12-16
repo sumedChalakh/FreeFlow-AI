@@ -369,3 +369,262 @@ async def test_gemini_client_lifecycle_and_secret_redaction():
 
     await adapter.aclose()
     assert not mock_client.is_closed
+
+
+@pytest.mark.anyio
+async def test_gemini_unsupported_role_rejected():
+    """Verify tool/function or unknown roles raise InvalidRequestError rather than being dropped."""
+    adapter = GeminiAdapter(api_key="AIzaSy-test")
+    req = ChatCompletionRequest(
+        model="gemini-1.5-flash",
+        messages=[
+            ChatMessage(role="user", content="Call tool"),
+            ChatMessage(role="tool", content='{"result": "ok"}'),
+        ],
+    )
+    with pytest.raises(InvalidRequestError) as exc_info:
+        await adapter.complete_chat(ProviderContext(), req)
+    assert "Unsupported message role 'tool'" in str(exc_info.value)
+
+
+@pytest.mark.anyio
+async def test_gemini_consecutive_messages_merged():
+    """Verify consecutive user turns are merged into parts to satisfy alternating constraint."""
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured_payload.update(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": "response"}], "role": "model"},
+                        "finishReason": "STOP",
+                        "index": 0,
+                    }
+                ],
+                "usageMetadata": {"promptTokenCount": 5, "candidatesTokenCount": 2},
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GeminiAdapter(api_key="AIzaSy-test", http_client=mock_client)
+
+    req = ChatCompletionRequest(
+        model="gemini-1.5-flash",
+        messages=[
+            ChatMessage(role="user", content="First question"),
+            ChatMessage(role="user", content="Second question"),
+            ChatMessage(role="assistant", content="Answer part 1"),
+            ChatMessage(role="assistant", content="Answer part 2"),
+            ChatMessage(role="user", content="Final follow up"),
+        ],
+    )
+
+    await adapter.complete_chat(ProviderContext(), req)
+    contents = captured_payload["contents"]
+    assert len(contents) == 3
+    assert contents[0]["role"] == "user"
+    assert contents[0]["parts"] == [{"text": "First question"}, {"text": "Second question"}]
+    assert contents[1]["role"] == "model"
+    assert contents[1]["parts"] == [{"text": "Answer part 1"}, {"text": "Answer part 2"}]
+    assert contents[2]["role"] == "user"
+    assert contents[2]["parts"] == [{"text": "Final follow up"}]
+
+
+@pytest.mark.anyio
+async def test_gemini_empty_content_handled_safely():
+    """Verify empty message content is normalized safely to avoid empty part rejection."""
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured_payload.update(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": "ok"}], "role": "model"},
+                        "finishReason": "STOP",
+                    }
+                ]
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GeminiAdapter(api_key="AIzaSy-test", http_client=mock_client)
+
+    req = ChatCompletionRequest(
+        model="gemini-1.5-flash",
+        messages=[ChatMessage(role="user", content="   ")],
+    )
+
+    await adapter.complete_chat(ProviderContext(), req)
+    assert captured_payload["contents"][0]["parts"] == [{"text": " "}]
+
+
+@pytest.mark.anyio
+async def test_gemini_model_discovery_pagination():
+    """Verify list_models follows nextPageToken query param across pages."""
+    page_calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page_calls.append(str(request.url))
+        token = request.url.params.get("pageToken")
+        if token is None:
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": "models/gemini-1.5-pro",
+                            "displayName": "Gemini 1.5 Pro",
+                            "supportedGenerationMethods": ["generateContent"],
+                        }
+                    ],
+                    "nextPageToken": "token-page-2",
+                },
+            )
+        if token == "token-page-2":
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": "models/gemini-1.5-flash",
+                            "displayName": "Gemini 1.5 Flash",
+                            "supportedGenerationMethods": ["generateContent"],
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(400, json={"error": "Invalid token"})
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GeminiAdapter(api_key="AIzaSy-test", http_client=mock_client)
+
+    models = await adapter.list_models(ProviderContext())
+    assert len(models) == 2
+    assert [m.id for m in models] == ["gemini-1.5-pro", "gemini-1.5-flash"]
+    assert all(not m.is_curated for m in models)
+    assert len(page_calls) == 2
+
+
+@pytest.mark.anyio
+async def test_gemini_embedding_models_filtered():
+    """Verify models without generateContent (e.g. text-embedding-004) are excluded."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {
+                        "name": "models/text-embedding-004",
+                        "displayName": "Text Embedding 004",
+                        "supportedGenerationMethods": ["embedContent"],
+                    },
+                    {
+                        "name": "models/gemini-1.5-flash",
+                        "displayName": "Gemini 1.5 Flash",
+                        "supportedGenerationMethods": ["generateContent", "countTokens"],
+                    },
+                ]
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GeminiAdapter(api_key="AIzaSy-test", http_client=mock_client)
+
+    models = await adapter.list_models(ProviderContext())
+    assert len(models) == 1
+    assert models[0].id == "gemini-1.5-flash"
+
+
+@pytest.mark.anyio
+async def test_gemini_discovery_failure_raises():
+    """Verify discovery failures raise ProviderError and do not silently fall back to curated."""
+
+    def handler_401(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            401,
+            json={"error": {"status": "UNAUTHENTICATED", "message": "API key not valid"}},
+        )
+
+    adapter = GeminiAdapter(
+        api_key="AIzaSy-test",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler_401)),
+    )
+    with pytest.raises(AuthenticationError):
+        await adapter.list_models(ProviderContext())
+
+
+@pytest.mark.anyio
+async def test_gemini_unconfigured_discovery_raises():
+    """Verify list_models without credentials raises AuthenticationError with zero network calls."""
+    adapter = GeminiAdapter(api_key=None)
+    with pytest.raises(AuthenticationError) as exc_info:
+        await adapter.list_models(ProviderContext())
+    assert "Credentials not configured" in str(exc_info.value)
+
+
+@pytest.mark.anyio
+async def test_gemini_empty_discovery():
+    """Verify empty API response returns empty list, distinguishable from curated models."""
+    mock_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"models": []}))
+    )
+    adapter = GeminiAdapter(api_key="AIzaSy-test", http_client=mock_client)
+    models = await adapter.list_models(ProviderContext())
+    assert models == []
+
+
+@pytest.mark.anyio
+async def test_gemini_curated_models_marked_curated():
+    """Verify curated models carry is_curated=True."""
+    adapter = GeminiAdapter(api_key="AIzaSy-test")
+    curated = adapter._get_curated_models(ProviderContext())
+    assert len(curated) > 0
+    assert all(m.is_curated is True for m in curated)
+
+
+@pytest.mark.anyio
+async def test_gemini_max_tokens_omitted_when_unspecified():
+    """Verify maxOutputTokens is omitted from generationConfig when request.max_tokens is None."""
+    captured_payload: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        import json
+
+        captured_payload.update(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": "ok"}], "role": "model"},
+                        "finishReason": "STOP",
+                    }
+                ]
+            },
+        )
+
+    mock_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GeminiAdapter(api_key="AIzaSy-test", http_client=mock_client)
+
+    await adapter.complete_chat(
+        ProviderContext(),
+        ChatCompletionRequest(
+            model="gemini-1.5-flash",
+            messages=[ChatMessage(role="user", content="hi")],
+            max_tokens=None,
+        ),
+    )
+    # When max_tokens is None, generationConfig is omitted or lacks maxOutputTokens
+    gen_config = captured_payload.get("generationConfig", {})
+    assert "maxOutputTokens" not in gen_config

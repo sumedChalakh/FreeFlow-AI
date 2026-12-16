@@ -8,7 +8,7 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from .auth import BearerTokenAuth, HeaderApiKeyAuth, ProviderAuth
 
@@ -23,6 +23,8 @@ class ChatMessage(BaseModel):
 
 class ChatCompletionRequest(BaseModel):
     """Normalized chat completion request passed to provider adapters."""
+
+    model_config = ConfigDict(extra="allow")
 
     model: str = Field(..., description="Target model identifier")
     messages: list[ChatMessage] = Field(
@@ -102,6 +104,10 @@ class ProviderModel(BaseModel):
     )
     is_local: bool = Field(
         default=False, description="True if hosted on local hardware (e.g. Ollama)"
+    )
+    is_curated: bool = Field(
+        default=False,
+        description="True if model metadata is statically curated rather than dynamically verified",
     )
 
 
@@ -192,6 +198,9 @@ class ProviderAdapter(ABC):
     Every concrete adapter (mock, Ollama, OpenAI, Anthropic, etc.) implements this interface.
     Core routing and higher-level gateways call this contract without vendor-specific branching.
     """
+
+    enabled: bool = True
+    is_local: bool = False
 
     @property
     @abstractmethod

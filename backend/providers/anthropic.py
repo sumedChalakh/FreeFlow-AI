@@ -92,12 +92,14 @@ class AnthropicAdapter(ProviderAdapter):
         default_base_url: str = "https://api.anthropic.com/v1",
         default_auth: ProviderAuth | None = None,
         anthropic_version: str = "2023-06-01",
+        default_max_tokens: int = 4096,
         extra_headers: dict[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
         owns_http_client: bool | None = None,
     ) -> None:
         self._default_base_url = default_base_url.rstrip("/")
         self._anthropic_version = anthropic_version
+        self.default_max_tokens = default_max_tokens
         self._extra_headers = extra_headers or {}
         self._http_client = http_client
         self._owns_http_client = (
@@ -217,28 +219,72 @@ class AnthropicAdapter(ProviderAdapter):
                 await client.aclose()
 
     async def list_models(self, context: ProviderContext) -> list[ProviderModel]:
-        """Discover Anthropic models via /v1/models with curated fallback."""
+        """Discover Anthropic models via /v1/models with pagination."""
         auth = self._resolve_auth(context)
         if not auth.has_credentials:
-            return self._get_curated_models(context)
+            raise AuthenticationError(
+                f"Credentials not configured for provider {self.adapter_id!r}",
+                provider_id=self.adapter_id,
+            )
 
         client, should_close = self._create_client(context)
         base_url = self._resolve_base_url(context)
-        url = f"{base_url}/models"
+        headers = self._build_headers(context)
+        models: list[ProviderModel] = []
+        after_id: str | None = None
+        has_more = True
 
         try:
-            req = client.build_request("GET", url, headers=self._build_headers(context))
-            req = await auth.apply(req)
-            resp = await client.send(req)
+            while has_more:
+                url = f"{base_url}/models"
+                params: dict[str, str] = {}
+                if after_id:
+                    params["after_id"] = after_id
+                req = client.build_request("GET", url, headers=headers, params=params)
+                req = await auth.apply(req)
+                resp = await client.send(req)
 
-            if resp.status_code == 200:
-                data = resp.json()
+                if resp.status_code >= 400:
+                    self._handle_anthropic_error(resp)
+
+                try:
+                    data = resp.json()
+                except Exception as exc:
+                    raise MalformedResponseError(
+                        f"Invalid JSON in Anthropic model discovery: {exc}",
+                        provider_id=self.adapter_id,
+                    ) from exc
+
                 items = data.get("data")
-                if isinstance(items, list):
-                    return self._parse_models_response(items)
-            return self._get_curated_models(context)
-        except Exception:
-            return self._get_curated_models(context)
+                if not isinstance(items, list):
+                    raise MalformedResponseError(
+                        "Anthropic model discovery missing 'data' list",
+                        provider_id=self.adapter_id,
+                    )
+
+                models.extend(self._parse_models_response(items))
+                has_more = bool(data.get("has_more", False))
+                if has_more:
+                    last_id = data.get("last_id")
+                    if not last_id and items:
+                        last_id = items[-1].get("id")
+                    if not last_id:
+                        break
+                    after_id = str(last_id)
+                else:
+                    break
+
+            return models
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise ProviderUnavailableError(
+                f"Cannot connect to Anthropic: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                f"Anthropic request timed out after {context.timeout_seconds}s",
+                provider_id=self.adapter_id,
+            ) from exc
         finally:
             if should_close:
                 await client.aclose()
@@ -257,6 +303,7 @@ class AnthropicAdapter(ProviderAdapter):
                     provider_id=self.adapter_id,
                     display_name=display_name,
                     capabilities=caps,
+                    is_curated=False,
                 )
             )
         return models
@@ -295,6 +342,7 @@ class AnthropicAdapter(ProviderAdapter):
                         supports_vision=caps.get("supports_vision", True),
                         context_window=caps.get("context_window", 200000),
                     ),
+                    is_curated=True,
                 )
             )
         return models
@@ -306,12 +354,27 @@ class AnthropicAdapter(ProviderAdapter):
 
         for msg in request.messages:
             if msg.role == "system":
-                system_parts.append(msg.content)
-            elif msg.role in ("user", "assistant"):
-                conversation.append({"role": msg.role, "content": msg.content})
+                if msg.content:
+                    system_parts.append(msg.content)
+                continue
+
+            if msg.role not in ("user", "assistant"):
+                raise InvalidRequestError(
+                    f"Unsupported message role {msg.role!r} for Anthropic adapter",
+                    provider_id=self.adapter_id,
+                )
+
+            # Anthropic Messages API rejects empty content with 400
+            content = msg.content if msg.content.strip() else " "
+
+            # Merge consecutive turns of the same role to respect strict alternating order
+            if conversation and conversation[-1]["role"] == msg.role:
+                conversation[-1]["content"] += f"\n\n{content}"
+            else:
+                conversation.append({"role": msg.role, "content": content})
 
         # Anthropic REQUIRES max_tokens
-        max_tokens = request.max_tokens or 4096
+        max_tokens = request.max_tokens or self.default_max_tokens
 
         payload: dict[str, Any] = {
             "model": request.model,
@@ -324,6 +387,13 @@ class AnthropicAdapter(ProviderAdapter):
 
         if request.temperature is not None:
             payload["temperature"] = request.temperature
+        if request.top_p is not None:
+            payload["top_p"] = request.top_p
+        if request.stop is not None:
+            if isinstance(request.stop, str):
+                payload["stop_sequences"] = [request.stop]
+            else:
+                payload["stop_sequences"] = list(request.stop)
 
         return payload
 

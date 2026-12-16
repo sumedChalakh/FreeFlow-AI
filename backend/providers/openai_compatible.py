@@ -313,6 +313,10 @@ class OpenAICompatibleAdapter(ProviderAdapter):
         """Hook for providers that supply a static or curated catalog."""
         return []
 
+    def _is_chat_model(self, model_id: str, raw_item: dict[str, Any]) -> bool:
+        """Hook to filter non-chat, embedding, or audio models from discovery."""
+        return True
+
     def _detect_model_capabilities(
         self, model_id: str, raw_item: dict[str, Any]
     ) -> ModelCapability:
@@ -355,6 +359,8 @@ class OpenAICompatibleAdapter(ProviderAdapter):
                 continue
             model_id = item.get("id") or item.get("name")
             if not model_id or not isinstance(model_id, str):
+                continue
+            if not self._is_chat_model(model_id, item):
                 continue
 
             caps = self._detect_model_capabilities(model_id, item)

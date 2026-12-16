@@ -128,6 +128,14 @@ class MistralAdapter(OpenAICompatibleAdapter):
             context_window=context_window,
         )
 
+    def _is_chat_model(self, model_id: str, raw_item: dict[str, Any]) -> bool:
+        """Filter out embedding models and models without chat capability."""
+        norm_id = model_id.lower()
+        if "embed" in norm_id:
+            return False
+        raw_caps = raw_item.get("capabilities")
+        return not (isinstance(raw_caps, dict) and raw_caps.get("completion_chat") is False)
+
     def _get_curated_models(self, context: ProviderContext) -> list[ProviderModel]:
         """Curated list of standard Mistral models used when live discovery is unavailable."""
         models: list[ProviderModel] = []
@@ -143,6 +151,7 @@ class MistralAdapter(OpenAICompatibleAdapter):
                         supports_vision=caps.get("supports_vision", False),
                         context_window=caps.get("context_window"),
                     ),
+                    is_curated=True,
                 )
             )
         return models

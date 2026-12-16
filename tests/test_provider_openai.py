@@ -356,3 +356,49 @@ async def test_openai_client_lifecycle_and_secret_redaction():
 
     await adapter.aclose()
     assert not mock_client.is_closed
+
+
+@pytest.mark.anyio
+async def test_openai_non_chat_models_filtered():
+    """Verify non-chat models (embedding, audio, tts, dall-e) are excluded from discovery."""
+    models_payload = {
+        "data": [
+            {"id": "text-embedding-3-small"},
+            {"id": "text-embedding-ada-002"},
+            {"id": "whisper-1"},
+            {"id": "dall-e-3"},
+            {"id": "tts-1"},
+            {"id": "babbage-002"},
+            {"id": "gpt-4o"},
+        ]
+    }
+    mock_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=models_payload))
+    )
+    try:
+        adapter = OpenAIAdapter(api_key="sk-test", http_client=mock_client)
+        models = await adapter.list_models(ProviderContext())
+        assert len(models) == 1
+        assert models[0].id == "gpt-4o"
+        assert models[0].is_curated is False
+    finally:
+        await mock_client.aclose()
+
+
+@pytest.mark.anyio
+async def test_openai_curated_and_empty_discovery():
+    """Verify is_curated distinction and empty discovery behavior."""
+    adapter = OpenAIAdapter(api_key="sk-test")
+    curated = adapter._get_curated_models(ProviderContext())
+    assert len(curated) > 0
+    assert all(m.is_curated is True for m in curated)
+
+    mock_empty = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, json={"data": []}))
+    )
+    try:
+        adapter_empty = OpenAIAdapter(api_key="sk-test", http_client=mock_empty)
+        discovered = await adapter_empty.list_models(ProviderContext())
+        assert discovered == []
+    finally:
+        await mock_empty.aclose()

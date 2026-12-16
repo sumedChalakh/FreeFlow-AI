@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from .auth import NoAuth, ProviderAuth
 from .base import (
     ChatChoice,
     ChatCompletionRequest,
@@ -99,15 +100,22 @@ class OllamaAdapter(ProviderAdapter):
         *,
         adapter_id: str = "ollama",
         default_base_url: str = DEFAULT_OLLAMA_BASE_URL,
+        default_auth: ProviderAuth | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._adapter_id = adapter_id
         self._default_base_url = default_base_url.rstrip("/")
+        self._default_auth = default_auth or NoAuth()
         self._http_client = http_client
+        self.is_local = True
 
     @property
     def adapter_id(self) -> str:
         return self._adapter_id
+
+    @property
+    def default_auth(self) -> ProviderAuth:
+        return self._default_auth
 
     def _get_base_url(self, context: ProviderContext) -> str:
         if context.base_url:

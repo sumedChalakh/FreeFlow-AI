@@ -151,6 +151,10 @@ class GroqAdapter(OpenAICompatibleAdapter):
 
         super()._handle_error_response(response)
 
+    def _is_chat_model(self, model_id: str, raw_item: dict[str, Any]) -> bool:
+        """Filter out audio transcription models like whisper."""
+        return "whisper" not in model_id.lower()
+
     def _get_curated_models(self, context: ProviderContext) -> list[ProviderModel]:
         """Curated list of standard Groq models used when live discovery is unavailable."""
         models: list[ProviderModel] = []
@@ -166,6 +170,7 @@ class GroqAdapter(OpenAICompatibleAdapter):
                         supports_vision=caps.get("supports_vision", False),
                         context_window=caps.get("context_window"),
                     ),
+                    is_curated=True,
                 )
             )
         return models
