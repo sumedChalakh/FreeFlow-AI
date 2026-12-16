@@ -1,6 +1,6 @@
 # Data model
 
-**Last updated:** 2026-12-16T19:04:42+05:30  
+**Last updated:** 2026-12-16T19:23:00+05:30  
 **Status:** SQLite schema v2 (`request_events`) and versioned simulated pricing (`config/prices.json`, `backend/db/pricing.py`) implemented and verified. Phase 13+ tables remain planned.  
 **Storage engine:** Standard-library SQLite (`sqlite3`) in WAL mode (`PRAGMA journal_mode = WAL`).
 
@@ -101,7 +101,8 @@ CREATE INDEX IF NOT EXISTS idx_request_events_model ON request_events(chosen_mod
 ```
 Notes:
 - `input_tokens`, `output_tokens`, and `simulated_cost_usd` store SQL `NULL` (`None` in Python) when unknown, never `0`.
-- `simulated_cost_usd` is populated via `backend/db/pricing.py` from `config/prices.json` (`P12-T2`): simulated cost at published prices (`(input_tokens * input_per_1m_usd + output_tokens * output_per_1m_usd) / 1_000_000`), keeping official `source_url` and `accessed_at` metadata per model. Unlisted models or unknown token counts stay `NULL`.
+- `simulated_cost_usd` is populated via `backend/db/pricing.py` from `config/prices.json` (`P12-T2`): simulated cost at published prices (`(input_tokens * input_per_1m_usd + output_tokens * output_per_1m_usd) / 1_000_000`), keeping official `source_url` and `accessed_at` metadata per model. Unlisted hosted models or unknown token counts stay `NULL`.
+- **Local-model cost rule:** Verified local inference runtimes listed under `local_zero_api_cost_providers` in `config/prices.json` (currently `ollama`) incur **$0.00 hosted API token cost** (`simulated_cost_usd = 0.0`) whenever `input_tokens` and `output_tokens` are both known, and remain `NULL` if token counts are unknown. Local hardware and electricity are excluded. In all cost comparisons and dashboard/evaluation summaries, local calls (`$0.00` API cost) **must** be reported separately from hosted simulated API token cost rather than conflating free local compute with paid/unknown API tiers.
 
 ---
 

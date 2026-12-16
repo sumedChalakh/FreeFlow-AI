@@ -1,8 +1,23 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:12:59+05:30  
+**Last updated:** 2026-12-16T19:24:14+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:24:14+05:30 — Evaluation Protocol & Local-Model Simulated Cost Rule
+
+**Summary:** Documented the unambiguous single rule for local-model cost in `docs/DATA_MODEL.md`, `docs/EVALUATION_PROTOCOL.md`, `config/prices.json`, and `backend/db/pricing.py`: verified local runtimes (`ollama`) incur `$0.00` hosted API token cost when tokens are known (`None` when unknown), hardware/electricity are excluded, and evaluation comparisons must report local share separately from hosted simulated API cost. Also established `docs/EVALUATION_PROTOCOL.md` before Phase 13 data work, specifying live-discovered model IDs for the collector rather than reading `config/prices.json`.
+
+**Changed areas / files:**
+- Created `docs/EVALUATION_PROTOCOL.md`: Task families, frozen split/hash rules, live-discovery collector protocol, local-vs-hosted cost separation rule, baselines, and bootstrap CI rules.
+- Modified `config/prices.json`, `backend/db/pricing.py`, `tests/test_pricing.py`: Added `local_zero_api_cost_providers` rule (`ollama`) requiring known token counts (`None` when unknown) and verified with `test_local_ollama_zero_api_cost_rule_requires_known_tokens`.
+- Updated `docs/DATA_MODEL.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Local Ollama calls report `$0.00` API cost uniformly when usage tokens are reported and remain `unknown` when omitted.
+
+**Technical impact:** Pre-Phase 13 governance locked before dataset/verifier/collector implementation.
 
 ---
 

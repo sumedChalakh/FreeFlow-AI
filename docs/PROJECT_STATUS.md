@@ -1,10 +1,10 @@
 # Project status
 
-> **How to resume:** Phase 12 complete (`P12-T4` done; awaiting Phase 12 owner review before Phase 13) | Last completed: `P12-T4` | Next task: Phase 13 offline (`P13-T1` after Phase 12 review) | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & `P13-T3` prompt-set sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
+> **How to resume:** Phase 13 offline in progress | Last completed: `P12-T4` + `EVALUATION_PROTOCOL.md` | Next task: `P13-T1` | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & `P13-T3` prompt-set sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
 
-**Last updated:** 2026-12-16T19:12:59+05:30  
-**Current milestone:** Phase 12 complete (`P12-T1`–`P12-T4` verified with 411 passing hermetic tests; ruff check, ruff format, and mypy clean across 48 source files). Stopped at Phase 12 exit gate for owner review.  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:12:59+05:30`
+**Last updated:** 2026-12-16T19:24:14+05:30  
+**Current milestone:** Phase 12 approved (`412` passing hermetic tests); Phase 13 governance ([`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md)) and unambiguous local-model simulated-cost rule verified before starting offline Phase 13 tasks (`P13-T1`, `P13-T2`, `P13-T5`, `P13-T4`).  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:24:14+05:30`
 
 ---
 
@@ -15,7 +15,7 @@
 | Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 411 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (201 files), `mypy backend scripts` clean (48 source files) |
+| Tests | 412 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (202 files), `mypy backend scripts` clean (48 source files) |
 | License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
 | Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
@@ -188,6 +188,7 @@
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
 - **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
+- **Phase 13 Protocol & Local-Model Cost Rule:** Created [`EVALUATION_PROTOCOL.md`](EVALUATION_PROTOCOL.md) (verifiable task families, frozen split/anti-leakage policy, live-discovery collector protocol, local-vs-hosted cost breakout rule, baselines, and bootstrap CI rules) and codified the local-model zero-API-cost policy in [`DATA_MODEL.md`](DATA_MODEL.md), `config/prices.json` (`local_zero_api_cost_providers`), and `backend/db/pricing.py` (local `ollama:*` incurs `$0.00` hosted API cost only when tokens are known, hardware/electricity excluded, and must be reported separately from hosted simulated API cost).
 - **Request Events Privacy, Redaction & Unknown-Token Tests (`P12-T4`):** Added `tests/test_request_events.py` (3 hermetic end-to-end integration tests against real SQLite + `RequestEventRepository` + `PriceTable`) enforcing that sentinel prompt text, system messages, assistant replies, upstream keys, and Bearer tokens never reach any SQLite table or `GET /api/events` across non-streaming, SSE streaming, and failed routing requests; verifying unknown tokens (`mock:mock-no-usage`) and unlisted model prices (`mock:mock-chat-v1`) persist as SQL `NULL` / JSON `null` (`None`), never `0.0`; and verifying combined query filtering + pagination. Also hardened `backend/api/routes.py` (`sink_called` guard) so pre-execution routing errors (`ModelNotFoundError`, `UnsupportedCapabilityError`, etc.) are persisted cleanly.
 - **Events API & Usage & Events Dashboard (`P12-T3`):** Added `GET /api/events` (`backend/management/routes.py`, `backend/management/models.py`) supporting `model`, `outcome_category`, and `routing_strategy` filters, `limit`/`offset` pagination, aggregate `summary`, and explicit `"Simulated cost at published prices"` disclosure without prompt/response fields. Implemented the "Usage & Events" (`#events`) view in `backend/dashboard/` (`dashboard.html`, `dashboard.css`, `dashboard.js`) guided by the `impeccable` UI skill and verified with `impeccable detect` (placeholders meeting WCAG contrast, safe `createElement`/`textContent` DOM nodes, tabular numerals, explicit `Unknown` badges, pagination, and real-data empty states), tested in `tests/test_management_api.py` and `tests/test_dashboard.py`.
 - **Versioned Simulated Pricing (`P12-T2`):** Added `config/prices.json` (with published per-1M token rates, official `source_url`s, and `accessed_at: "2026-12-16"` for Gemini, Groq, OpenRouter free router, and local Ollama) and `backend/db/pricing.py` (`PriceTable`, `ModelPriceEntry`, `load_price_table`, `lookup_price`, `compute_simulated_cost_usd`). Wired simulated cost calculation into `backend/main.py`, `backend/api/deps.py`, and `_persist_request_event` in `backend/api/routes.py`, ensuring unknown models, null prices, or unknown token counts always store `NULL` (never `0.0`); verified in `tests/test_pricing.py`.
@@ -226,13 +227,13 @@
 
 ## Latest test status
 
-**Run on 2026-12-16T19:12:59+05:30 (`P12-T4` / Phase 12 Exit Gate):**
+**Run on 2026-12-16T19:24:14+05:30 (Phase 13 Pre-Work & Local Cost Rule):**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest -q` | 411 passed (exit 0) |
+| pytest | `uv run pytest -q` | 412 passed (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
-| ruff format | `uv run ruff format --check .` | 201 files already formatted (exit 0) |
+| ruff format | `uv run ruff format --check .` | 202 files already formatted (exit 0) |
 | mypy | `uv run mypy backend scripts` | Success: no issues found in 48 source files (exit 0) |
 
 ---

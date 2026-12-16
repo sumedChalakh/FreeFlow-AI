@@ -2,7 +2,14 @@
   "schema_version": "2026-12-16.1",
   "currency": "USD",
   "unit": "per_1m_tokens",
-  "note": "Simulated cost at published pay-as-you-go API prices. Free-tier quotas carry $0 out-of-pocket charges while live, but simulated cost tracks published token rates for routing evaluation. Unlisted models or unknown token counts produce null (unknown), never 0.",
+  "note": "Simulated cost at published pay-as-you-go API prices. Free-tier quotas carry $0 out-of-pocket charges while live, but simulated cost tracks published token rates for routing evaluation. Local runtime providers in local_zero_api_cost_providers (e.g. 'ollama') incur $0.00 hosted API cost when token counts are known (hardware/electricity excluded) and must be reported separately from hosted cost. Unlisted hosted models or unknown token counts produce null (unknown), never 0.",
+  "local_zero_api_cost_providers": {
+    "ollama": {
+      "source_url": "https://ollama.com/",
+      "accessed_at": "2026-12-16",
+      "rule": "Local Ollama inference incurs $0.00 hosted API token cost when token counts are known (hardware/electricity excluded). Unknown token counts remain null."
+    }
+  },
   "models": {
     "gemini:gemini-2.5-flash-lite": {
       "provider": "gemini",

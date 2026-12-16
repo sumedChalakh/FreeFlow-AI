@@ -1,8 +1,22 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:12:59+05:30  
+**Last updated:** 2026-12-16T19:24:14+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:24:14+05:30 — Evaluation Protocol & Local-Model Simulated Cost Rule
+
+- **Start:** 2026-12-16T19:22:35+05:30
+- **End:** 2026-12-16T19:24:14+05:30
+- **Objective:** Implement owner Phase 12 follow-ups before Phase 13: document one unambiguous local-model simulated-cost rule in `DATA_MODEL.md` and `EVALUATION_PROTOCOL.md`, align `config/prices.json` & `backend/db/pricing.py`, and specify live provider model discovery in `EVALUATION_PROTOCOL.md`.
+- **Changes:**
+  - `docs/EVALUATION_PROTOCOL.md`: Created Phase 13–15 governance protocol (local `$0` API cost reported separately from hosted simulated API cost; live model discovery in collector; 5 verifiable task families; 70/15/15 SHA-256 frozen split; `P13-T3` sizing noted blocked on keys).
+  - `docs/DATA_MODEL.md`, `config/prices.json`, `backend/db/pricing.py`, `tests/test_pricing.py`: Added `local_zero_api_cost_providers` (`ollama` -> `$0.00` API cost when tokens known, `None` when unknown).
+  - Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (412 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (202 files formatted), `uv run mypy backend scripts` (48 source files clean).
+- **Next Action:** Complete `P13-T1` (task families + verified `docs/DATA_CARDS/`).
 
 ---
 

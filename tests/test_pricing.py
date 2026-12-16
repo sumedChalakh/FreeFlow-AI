@@ -122,3 +122,28 @@ def test_unknown_price_or_unknown_tokens_returns_none_never_zero(tmp_path: Path)
         )
         is None
     )
+
+
+def test_local_ollama_zero_api_cost_rule_requires_known_tokens() -> None:
+    """Local Ollama deployments incur $0.00 API cost only when token counts are known."""
+    table = load_price_table(DEFAULT_PRICES_PATH)
+    assert (
+        compute_simulated_cost_usd(
+            table,
+            chosen_model="ollama:qwen3:8b",
+            chosen_provider="ollama",
+            input_tokens=120,
+            output_tokens=45,
+        )
+        == 0.0
+    )
+    assert (
+        compute_simulated_cost_usd(
+            table,
+            chosen_model="ollama:qwen3:8b",
+            chosen_provider="ollama",
+            input_tokens=None,
+            output_tokens=45,
+        )
+        is None
+    )

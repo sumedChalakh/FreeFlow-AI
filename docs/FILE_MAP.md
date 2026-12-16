@@ -1,6 +1,6 @@
 # File map
 
-**Last updated:** 2026-12-16T19:12:59+05:30  
+**Last updated:** 2026-12-16T19:24:14+05:30  
 **Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite v2 persistence (`request_events` + pricing), Management API (`/api/events`), Web Dashboard (`backend/dashboard/`, Usage & Events `#events`), 411 hermetic tests across 28 modules, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
@@ -80,7 +80,7 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `tests/test_catalog.py` | Model Catalog aggregation, fault isolation, and filtering tests (10 tests) | Testing, catalog |
 | `tests/test_credentials.py` | Hermetic tests for feature-flagged `CredentialStore`, fake keyring, and zero SQLite/API secret leakage (4 tests) | Testing, Security |
 | `tests/test_persistence.py` | SQLite v1/v2 schema, startup restoration, `RequestEventRepository`, concurrency tests (15 tests) | Testing, persistence |
-| `tests/test_pricing.py` | Versioned price table, simulated cost math, and unknown-price/token `None` tests (3 tests) | Testing, Cost |
+| `tests/test_pricing.py` | Versioned price table, simulated cost math, local zero-API-cost rule, and `None` tests (4 tests) | Testing, Cost |
 | `tests/test_request_events.py` | Hermetic no-prompt-persistence DB enforcement, secret redaction, pagination/filters, and unknown token/price `None` tests (3 tests) | Testing, Security, Persistence |
 | `tests/test_health.py` | Health endpoint tests (3 tests) | Testing, API |
 | `tests/test_auth.py` | Auth rejection and success tests (6 tests) | Testing, security |
@@ -108,6 +108,7 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `docs/PROJECT_STATUS.md` | Live status | Status |
 | `docs/ARCHITECTURE.md` | System design | Architecture |
 | `docs/DATA_MODEL.md` | SQLite design | Data |
+| `docs/EVALUATION_PROTOCOL.md` | Frozen splits, task families, local-vs-hosted cost rule, collector protocol, baselines | Evaluation |
 | `docs/API_SPECIFICATION.md` | Proposed HTTP API | API |
 | `docs/MODEL_CATALOG.md` | Catalog rules | Catalog |
 | `docs/ROUTING_AND_FAILOVER.md` | Router policy | Routing |
@@ -135,7 +136,6 @@ Update this file whenever files or folders are added, removed, moved, or change 
 
 | Path | Responsibility | Phase |
 |---|---|---|
-| `docs/EVALUATION_PROTOCOL.md` | Frozen splits, metrics, baselines, anti-leakage rules | P13 |
 | `docs/DATA_CARDS/` | Per-dataset source, license, size, split, known issues | P13 |
 | `docs/ROUTER_DESIGN.md` | Learned router features, labels, policy, shadow mode | P14 |
 | `docs/RESULTS/` | Script-generated evaluation outputs only | P15 |

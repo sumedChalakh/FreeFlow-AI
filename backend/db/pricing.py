@@ -29,6 +29,16 @@ class ModelPriceEntry(BaseModel):
     tier_note: str | None = None
 
 
+class LocalProviderCostRule(BaseModel):
+    """Explicit zero-API-cost policy for verified local inference runtimes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_url: str = Field(min_length=1)
+    accessed_at: str = Field(min_length=1)
+    rule: str = Field(min_length=1)
+
+
 class PriceTable(BaseModel):
     """Versioned pricing table loaded from JSON."""
 
@@ -38,6 +48,7 @@ class PriceTable(BaseModel):
     currency: str = "USD"
     unit: str = "per_1m_tokens"
     note: str | None = None
+    local_zero_api_cost_providers: dict[str, LocalProviderCostRule] = Field(default_factory=dict)
     models: dict[str, ModelPriceEntry] = Field(default_factory=dict)
 
 
@@ -80,9 +91,16 @@ def compute_simulated_cost_usd(
     if input_tokens < 0 or output_tokens < 0:
         return None
     entry = lookup_price(table, chosen_model=chosen_model, chosen_provider=chosen_provider)
-    if entry is None or entry.input_per_1m_usd is None or entry.output_per_1m_usd is None:
-        return None
-    cost = (
-        input_tokens * entry.input_per_1m_usd + output_tokens * entry.output_per_1m_usd
-    ) / 1_000_000.0
-    return round(cost, 10)
+    if entry is not None:
+        if entry.input_per_1m_usd is None or entry.output_per_1m_usd is None:
+            return None
+        cost = (
+            input_tokens * entry.input_per_1m_usd + output_tokens * entry.output_per_1m_usd
+        ) / 1_000_000.0
+        return round(cost, 10)
+    provider = chosen_provider
+    if provider is None and chosen_model and ":" in chosen_model:
+        provider = chosen_model.split(":", 1)[0]
+    if provider and provider in table.local_zero_api_cost_providers:
+        return 0.0
+    return None
