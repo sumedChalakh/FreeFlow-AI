@@ -6,11 +6,13 @@ and chat completion across all provider implementations.
 
 import time
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from .auth import BearerTokenAuth, HeaderApiKeyAuth, ProviderAuth
+from .errors import UnsupportedCapabilityError
 
 
 class ChatMessage(BaseModel):
@@ -80,6 +82,23 @@ class ChatCompletionResponse(BaseModel):
     choices: list[ChatChoice] = Field(..., min_length=1, description="Generated choices")
     created_at: int = Field(default_factory=lambda: int(time.time()), description="Unix timestamp")
     usage: UsageInfo | None = Field(default=None, description="Token usage, or None if omitted")
+
+
+class ChatStreamChunk(BaseModel):
+    """Normalized incremental chunk emitted during SSE streaming."""
+
+    id: str = Field(..., description="Completion stream identifier")
+    provider_id: str = Field(..., description="ID of the provider fulfilling the request")
+    model: str = Field(..., description="Model ID generating the stream")
+    delta_content: str = Field(default="", description="Incremental assistant text delta")
+    delta_role: str | None = Field(default=None, description="Incremental role if emitted")
+    finish_reason: str | None = Field(
+        default=None, description="Terminal finish reason when stream completes"
+    )
+    usage: UsageInfo | None = Field(
+        default=None, description="Token usage if reported by upstream stream"
+    )
+    created_at: int = Field(default_factory=lambda: int(time.time()), description="Unix timestamp")
 
 
 class ModelCapability(BaseModel):
@@ -201,6 +220,7 @@ class ProviderAdapter(ABC):
 
     enabled: bool = True
     is_local: bool = False
+    supports_streaming: bool = False
 
     @property
     @abstractmethod
@@ -226,3 +246,14 @@ class ProviderAdapter(ABC):
     ) -> ChatCompletionResponse:
         """Execute a non-streaming chat completion."""
         ...
+
+    def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Execute a streaming chat completion emitting normalized ChatStreamChunk items."""
+        raise UnsupportedCapabilityError(
+            f"Provider {self.adapter_id!r} does not support streaming",
+            provider_id=self.adapter_id,
+        )

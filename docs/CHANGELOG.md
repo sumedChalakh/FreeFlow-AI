@@ -1,8 +1,26 @@
 # Changelog
 
-**Last updated:** 2026-12-16T18:34:58+05:30  
+**Last updated:** 2026-12-16T18:45:45+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T18:45:45+05:30 — Phase 11 (`P11-T3`): SSE Streaming & Pre-First-Token Failover
+
+**Summary:** Implemented end-to-end SSE streaming (`stream=True`) for `POST /v1/chat/completions` across adapters, `RoutingEngine`, and OpenAI v1 routes. Added `ChatStreamChunk` and `ProviderAdapter.supports_streaming` capability flags; implemented `stream_chat()` on `OpenAICompatibleAdapter`, `OllamaAdapter`, `GeminiAdapter`, `AnthropicAdapter`, `DeepSeekAdapter`, and `MockProviderAdapter`, while `PerplexityAdapter` sets `supports_streaming=False`. Added `RoutingEngine.stream_chat()` priming the first chunk before returning the stream iterator so retryable failures before the first token fail over cleanly while mid-stream errors after the first token never switch providers and emit a terminal SSE error payload + `[DONE]`. Updated `API_SPECIFICATION.md`, `ROUTING_AND_FAILOVER.md`, `PROVIDER_INTEGRATIONS.md`, `README.md`, `PROJECT_STATUS.md`, `IMPLEMENTATION_PLAN.md`, `CHANGELOG.md`, and `SESSION_LOG.md`. Verified with 398 passing tests.
+
+**Changed areas / files:**
+- Modified `backend/providers/base.py`, `backend/providers/__init__.py`: Added `ChatStreamChunk`, `supports_streaming`, and `stream_chat()`.
+- Modified `backend/providers/openai_compatible.py`, `ollama.py`, `gemini.py`, `anthropic.py`, `deepseek.py`, `perplexity.py`, `mock.py`: Implemented streaming and capability flags.
+- Modified `backend/routing/engine.py`: Extracted `_prepare_execution()` and implemented `stream_chat()` with pre-first-token failover only.
+- Modified `backend/api/routes.py`, `backend/api/models.py`: Enabled `stream=True` `text/event-stream` SSE responses on `POST /v1/chat/completions`.
+- Modified `tests/test_api_v1.py`, `tests/test_routing.py`, `tests/test_openai_compatible_base.py`, `tests/test_ollama.py`, `tests/test_provider_gemini.py`, `tests/test_provider_anthropic.py`: Added 8 hermetic streaming & failover tests.
+- Updated `README.md`, `docs/API_SPECIFICATION.md`, `docs/ROUTING_AND_FAILOVER.md`, `docs/PROVIDER_INTEGRATIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Clients sending `stream=True` to `POST /v1/chat/completions` now receive OpenAI-compatible SSE `chat.completion.chunk` streams terminating with `data: [DONE]`.
+
+**Technical impact:** Pre-first-token failures return standard HTTP JSON status codes or fail over cleanly; post-first-token failures never duplicate/corrupt output across providers.
 
 ---
 

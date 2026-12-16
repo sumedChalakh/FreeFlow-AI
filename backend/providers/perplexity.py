@@ -9,6 +9,7 @@ a public dynamic /models endpoint.
 
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -20,6 +21,7 @@ from .base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ModelCapability,
     ProviderContext,
     ProviderModel,
@@ -31,6 +33,7 @@ from .errors import (
     MalformedResponseError,
     ModelNotFoundError,
     ProviderUnavailableError,
+    UnsupportedCapabilityError,
 )
 from .openai_compatible import OpenAICompatibleAdapter
 
@@ -72,6 +75,18 @@ class PerplexityAdapter(OpenAICompatibleAdapter):
     chat_path: str = "/v1/agent"
     models_path: str | None = None
     health_probe_path: str | None = None
+    supports_streaming: bool = False
+
+    def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Perplexity adapter does not support streaming."""
+        raise UnsupportedCapabilityError(
+            "Streaming is not supported by Perplexity adapter",
+            provider_id=self.adapter_id,
+        )
 
     def __init__(
         self,

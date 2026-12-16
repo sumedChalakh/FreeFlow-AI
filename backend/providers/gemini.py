@@ -7,7 +7,9 @@ user/model contents roles, finishReason mapping, and usageMetadata normalization
 """
 
 import contextlib
+import json
 import time
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -19,6 +21,7 @@ from .base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -87,6 +90,8 @@ _FINISH_REASON_MAP: dict[str, str] = {
 
 class GeminiAdapter(ProviderAdapter):
     """Native adapter for Google Gemini Generative Language endpoints."""
+
+    supports_streaming: bool = True
 
     def __init__(
         self,
@@ -462,6 +467,113 @@ class GeminiAdapter(ProviderAdapter):
         finally:
             if should_close:
                 await client.aclose()
+
+    async def stream_chat(
+        self, context: ProviderContext, request: ChatCompletionRequest
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Stream chat completion tokens from Gemini streamGenerateContent SSE endpoint."""
+        auth = self._resolve_auth(context)
+        if not auth.has_credentials:
+            raise AuthenticationError(
+                f"Credentials not configured for provider {self.adapter_id!r}",
+                provider_id=self.adapter_id,
+            )
+
+        client, should_close = self._create_client(context)
+        base_url = self._resolve_base_url(context)
+        clean_model = request.model[7:] if request.model.startswith("models/") else request.model
+        url = f"{base_url}/models/{clean_model}:streamGenerateContent?alt=sse"
+        payload = self._build_gemini_payload(request)
+        response: httpx.Response | None = None
+        stream_id = f"gemini-{int(time.time() * 1000)}"
+        first_chunk = True
+
+        try:
+            req = client.build_request(
+                "POST", url, headers=self._build_headers(context), json=payload
+            )
+            req = await auth.apply(req)
+            response = await client.send(req, stream=True)
+
+            if response.status_code >= 400:
+                await response.aread()
+                self._handle_gemini_error(response)
+
+            async for raw_line in response.aiter_lines():
+                line = raw_line.strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    data = json.loads(data_str)
+                except json.JSONDecodeError as exc:
+                    raise MalformedResponseError(
+                        f"Invalid JSON in Gemini SSE stream: {exc}",
+                        provider_id=self.adapter_id,
+                    ) from exc
+
+                feedback = data.get("promptFeedback", {})
+                if isinstance(feedback, dict) and feedback.get("blockReason"):
+                    raise InvalidRequestError(
+                        f"Gemini prompt blocked: {feedback['blockReason']}",
+                        provider_id=self.adapter_id,
+                        details=data,
+                    )
+
+                candidates = data.get("candidates")
+                text_delta = ""
+                finish_reason: str | None = None
+                if isinstance(candidates, list) and candidates:
+                    first = candidates[0] if isinstance(candidates[0], dict) else {}
+                    parts = first.get("content", {}).get("parts", [])
+                    for part in parts:
+                        if isinstance(part, dict) and "text" in part:
+                            text_delta += str(part["text"])
+                    raw_finish = first.get("finishReason")
+                    if raw_finish:
+                        finish_reason = _FINISH_REASON_MAP.get(str(raw_finish), "stop")
+
+                raw_usage = data.get("usageMetadata")
+                usage: UsageInfo | None = None
+                if isinstance(raw_usage, dict):
+                    usage = UsageInfo(
+                        prompt_tokens=raw_usage.get("promptTokenCount"),
+                        completion_tokens=raw_usage.get("candidatesTokenCount"),
+                        total_tokens=raw_usage.get("totalTokenCount"),
+                    )
+
+                if not text_delta and finish_reason is None and usage is None:
+                    continue
+
+                yield ChatStreamChunk(
+                    id=stream_id,
+                    provider_id=self.adapter_id,
+                    model=str(data.get("modelVersion") or request.model),
+                    delta_content=text_delta,
+                    delta_role="assistant" if first_chunk else None,
+                    finish_reason=finish_reason,
+                    usage=usage,
+                )
+                first_chunk = False
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise ProviderUnavailableError(
+                f"Cannot connect to Gemini: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                f"Gemini request timed out after {context.timeout_seconds}s",
+                provider_id=self.adapter_id,
+            ) from exc
+        finally:
+            if response is not None:
+                with contextlib.suppress(Exception):
+                    await response.aclose()
+            if should_close:
+                with contextlib.suppress(Exception):
+                    await client.aclose()
 
     def _handle_gemini_error(self, response: httpx.Response) -> None:
         """Map Gemini error JSON to ProviderError taxonomy."""

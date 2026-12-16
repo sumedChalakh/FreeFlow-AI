@@ -6,7 +6,9 @@ required max_tokens, input_tokens/output_tokens usage normalization, and error t
 """
 
 import contextlib
+import json
 import time
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -18,6 +20,7 @@ from .base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -85,6 +88,8 @@ _STOP_REASON_MAP: dict[str, str] = {
 
 class AnthropicAdapter(ProviderAdapter):
     """Native adapter for Anthropic Claude inference endpoints."""
+
+    supports_streaming: bool = True
 
     def __init__(
         self,
@@ -437,6 +442,117 @@ class AnthropicAdapter(ProviderAdapter):
         finally:
             if should_close:
                 await client.aclose()
+
+    async def stream_chat(
+        self, context: ProviderContext, request: ChatCompletionRequest
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Stream chat completion tokens from Anthropic Messages SSE endpoint."""
+        auth = self._resolve_auth(context)
+        if not auth.has_credentials:
+            raise AuthenticationError(
+                f"Credentials not configured for provider {self.adapter_id!r}",
+                provider_id=self.adapter_id,
+            )
+
+        client, should_close = self._create_client(context)
+        base_url = self._resolve_base_url(context)
+        url = f"{base_url}/messages"
+        payload = self._build_anthropic_payload(request)
+        payload["stream"] = True
+        response: httpx.Response | None = None
+        stream_id = "msg-stream"
+        model_id = request.model
+        first_chunk = True
+
+        try:
+            req = client.build_request(
+                "POST", url, headers=self._build_headers(context), json=payload
+            )
+            req = await auth.apply(req)
+            response = await client.send(req, stream=True)
+
+            if response.status_code >= 400:
+                await response.aread()
+                self._handle_anthropic_error(response)
+
+            async for raw_line in response.aiter_lines():
+                line = raw_line.strip()
+                if not line or not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    data = json.loads(data_str)
+                except json.JSONDecodeError as exc:
+                    raise MalformedResponseError(
+                        f"Invalid JSON in Anthropic SSE stream: {exc}",
+                        provider_id=self.adapter_id,
+                    ) from exc
+
+                ev_type = data.get("type")
+                if ev_type == "message_start":
+                    msg_obj = data.get("message")
+                    if isinstance(msg_obj, dict):
+                        stream_id = str(msg_obj.get("id") or stream_id)
+                        model_id = str(msg_obj.get("model") or model_id)
+                    continue
+                if ev_type == "content_block_delta":
+                    delta = data.get("delta")
+                    if isinstance(delta, dict) and delta.get("type") == "text_delta":
+                        text = str(delta.get("text") or "")
+                        yield ChatStreamChunk(
+                            id=stream_id,
+                            provider_id=self.adapter_id,
+                            model=model_id,
+                            delta_content=text,
+                            delta_role="assistant" if first_chunk else None,
+                        )
+                        first_chunk = False
+                elif ev_type == "message_delta":
+                    delta = data.get("delta")
+                    raw_stop = delta.get("stop_reason") if isinstance(delta, dict) else None
+                    finish_reason = (
+                        _STOP_REASON_MAP.get(str(raw_stop), "stop") if raw_stop else None
+                    )
+                    raw_usage = data.get("usage")
+                    usage: UsageInfo | None = None
+                    if isinstance(raw_usage, dict):
+                        p_tok = raw_usage.get("input_tokens")
+                        c_tok = raw_usage.get("output_tokens")
+                        t_tok = p_tok + c_tok if (p_tok is not None and c_tok is not None) else None
+                        usage = UsageInfo(
+                            prompt_tokens=p_tok,
+                            completion_tokens=c_tok,
+                            total_tokens=t_tok,
+                        )
+                    if finish_reason is not None or usage is not None:
+                        yield ChatStreamChunk(
+                            id=stream_id,
+                            provider_id=self.adapter_id,
+                            model=model_id,
+                            finish_reason=finish_reason,
+                            usage=usage,
+                        )
+                elif ev_type == "message_stop":
+                    break
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise ProviderUnavailableError(
+                f"Cannot connect to Anthropic: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                f"Anthropic request timed out after {context.timeout_seconds}s",
+                provider_id=self.adapter_id,
+            ) from exc
+        finally:
+            if response is not None:
+                with contextlib.suppress(Exception):
+                    await response.aclose()
+            if should_close:
+                with contextlib.suppress(Exception):
+                    await client.aclose()
 
     def _handle_anthropic_error(self, response: httpx.Response) -> None:
         """Map Anthropic error JSON to ProviderError taxonomy."""

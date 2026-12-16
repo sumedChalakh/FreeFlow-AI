@@ -1,9 +1,13 @@
 """Integration tests for FreeFlow AI OpenAI-compatible v1 API endpoints.
 
 Tests GET /v1/models, POST /v1/chat/completions, Bearer authentication,
-streaming rejection, OpenAI error normalization, and privacy guarantees
-using FastAPI TestClient and mock adapters.
+SSE streaming (including pre-first-token failover and mid-stream error handling),
+OpenAI error normalization, and privacy guarantees using FastAPI TestClient
+and mock adapters.
 """
+
+import json
+from collections.abc import AsyncIterator
 
 import pytest
 from fastapi import status
@@ -19,6 +23,7 @@ from backend.providers.base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -28,6 +33,7 @@ from backend.providers.base import (
 )
 from backend.providers.errors import (
     ProviderTimeoutError,
+    ProviderUnavailableError,
     RateLimitError,
 )
 from backend.providers.registry import ProviderRegistry
@@ -39,10 +45,14 @@ TEST_TOKEN = "test-secret-bearer-token-12345"
 class MockApiAdapter(ProviderAdapter):
     """Adapter for exercising API endpoints and error mappings."""
 
+    supports_streaming: bool = True
+
     def __init__(self, provider_id: str, models: list[ProviderModel]) -> None:
         self._provider_id = provider_id
         self._models = models
         self.raise_error: Exception | None = None
+        self.mid_stream_error: Exception | None = None
+        self.stream_calls: int = 0
 
     @property
     def adapter_id(self) -> str:
@@ -77,6 +87,39 @@ class MockApiAdapter(ProviderAdapter):
                 )
             ],
             usage=UsageInfo(prompt_tokens=15, completion_tokens=25, total_tokens=40),
+        )
+
+    async def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        self.stream_calls += 1
+        if self.raise_error is not None:
+            raise self.raise_error
+
+        stream_id = f"chatcmpl-stream-{self._provider_id}"
+        yield ChatStreamChunk(
+            id=stream_id,
+            provider_id=self._provider_id,
+            model=request.model,
+            delta_role="assistant",
+            delta_content="Hello ",
+        )
+        if self.mid_stream_error is not None:
+            raise self.mid_stream_error
+        yield ChatStreamChunk(
+            id=stream_id,
+            provider_id=self._provider_id,
+            model=request.model,
+            delta_content="world!",
+        )
+        yield ChatStreamChunk(
+            id=stream_id,
+            provider_id=self._provider_id,
+            model=request.model,
+            finish_reason="stop",
+            usage=UsageInfo(prompt_tokens=5, completion_tokens=2, total_tokens=7),
         )
 
 
@@ -272,27 +315,105 @@ def test_v1_chat_completions_profile_routing(api_test_setup):
 
 
 # ============================================================================
-# Streaming Rejection (Honest Unsupported Status)
+# Streaming (SSE) & Failover Semantics
 # ============================================================================
 
 
-def test_v1_chat_completions_stream_rejected_honestly(api_test_setup):
-    """POST /v1/chat/completions rejects stream=True with 400 and clear error."""
+def test_v1_chat_completions_sse_stream_success(api_test_setup):
+    """POST /v1/chat/completions with stream=True emits OpenAI SSE chunks and [DONE]."""
     client: TestClient = api_test_setup["client"]
     headers = api_test_setup["headers"]
 
     payload = {
-        "model": "default",
+        "model": "mock:mock-chat-v1",
         "messages": [{"role": "user", "content": "Streaming test"}],
+        "stream": True,
+    }
+
+    with client.stream("POST", "/v1/chat/completions", json=payload, headers=headers) as res:
+        assert res.status_code == status.HTTP_200_OK
+        assert res.headers["content-type"].startswith("text/event-stream")
+        lines = [line for line in res.iter_lines() if line.startswith("data: ")]
+
+    assert lines[-1] == "data: [DONE]"
+    events = [json.loads(line[6:]) for line in lines[:-1]]
+    assert all(ev["object"] == "chat.completion.chunk" for ev in events)
+    assert events[0]["choices"][0]["delta"] == {"role": "assistant", "content": "Hello "}
+    assert events[1]["choices"][0]["delta"] == {"content": "world!"}
+    assert events[2]["choices"][0]["finish_reason"] == "stop"
+    assert events[2]["usage"] == {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7}
+
+
+def test_v1_chat_completions_sse_pre_first_token_failover(api_test_setup):
+    """If primary fails before first token, profile stream fails over to backup cleanly."""
+    client: TestClient = api_test_setup["client"]
+    headers = api_test_setup["headers"]
+    mock_adapter: MockApiAdapter = api_test_setup["mock_adapter"]
+    ollama_adapter: MockApiAdapter = api_test_setup["ollama_adapter"]
+
+    mock_adapter.raise_error = ProviderUnavailableError("upstream 503", provider_id="mock")
+
+    payload = {
+        "model": "default",
+        "messages": [{"role": "user", "content": "Failover stream"}],
+        "stream": True,
+    }
+
+    with client.stream("POST", "/v1/chat/completions", json=payload, headers=headers) as res:
+        assert res.status_code == status.HTTP_200_OK
+        lines = [line for line in res.iter_lines() if line.startswith("data: ")]
+
+    assert mock_adapter.stream_calls == 1
+    assert ollama_adapter.stream_calls == 1
+    events = [json.loads(line[6:]) for line in lines[:-1]]
+    assert events[0]["model"] == "llama3.2:3b"
+    assert lines[-1] == "data: [DONE]"
+
+
+def test_v1_chat_completions_sse_mid_stream_error_never_fails_over(api_test_setup):
+    """Mid-stream failure after first token emits SSE error without switching providers."""
+    client: TestClient = api_test_setup["client"]
+    headers = api_test_setup["headers"]
+    mock_adapter: MockApiAdapter = api_test_setup["mock_adapter"]
+    ollama_adapter: MockApiAdapter = api_test_setup["ollama_adapter"]
+
+    mock_adapter.mid_stream_error = ProviderUnavailableError("stream dropped", provider_id="mock")
+
+    payload = {
+        "model": "default",
+        "messages": [{"role": "user", "content": "Mid-stream fail"}],
+        "stream": True,
+    }
+
+    with client.stream("POST", "/v1/chat/completions", json=payload, headers=headers) as res:
+        assert res.status_code == status.HTTP_200_OK
+        lines = [line for line in res.iter_lines() if line.startswith("data: ")]
+
+    assert mock_adapter.stream_calls == 1
+    assert ollama_adapter.stream_calls == 0
+    assert lines[-1] == "data: [DONE]"
+    events = [json.loads(line[6:]) for line in lines[:-1]]
+    assert events[0]["choices"][0]["delta"]["content"] == "Hello "
+    assert "error" in events[1]
+    assert events[1]["error"]["code"] == "unavailable"
+
+
+def test_v1_chat_completions_sse_unsupported_adapter_returns_400(api_test_setup):
+    """Explicit request to adapter with supports_streaming=False returns HTTP 400."""
+    client: TestClient = api_test_setup["client"]
+    headers = api_test_setup["headers"]
+    mock_adapter: MockApiAdapter = api_test_setup["mock_adapter"]
+    mock_adapter.supports_streaming = False
+
+    payload = {
+        "model": "mock:mock-chat-v1",
+        "messages": [{"role": "user", "content": "No stream"}],
         "stream": True,
     }
 
     res = client.post("/v1/chat/completions", json=payload, headers=headers)
     assert res.status_code == status.HTTP_400_BAD_REQUEST
-
-    err = res.json()["error"]
-    assert "Streaming is not currently supported" in err["message"]
-    assert err["type"] == "invalid_request_error"
+    assert res.json()["error"]["code"] == "unsupported_capability"
 
 
 # ============================================================================

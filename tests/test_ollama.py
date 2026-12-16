@@ -393,3 +393,38 @@ class TestOllamaChatCompletion:
 
         with pytest.raises(MalformedResponseError):
             await adapter.complete_chat(ProviderContext(), req)
+
+    @pytest.mark.anyio
+    async def test_stream_chat_ndjson_success(self):
+        import json
+
+        lines = [
+            json.dumps(
+                {"model": "llama3.2:latest", "message": {"role": "assistant", "content": "Hel"}}
+            ),
+            json.dumps(
+                {
+                    "model": "llama3.2:latest",
+                    "message": {"role": "assistant", "content": "lo"},
+                    "done": True,
+                    "done_reason": "stop",
+                    "prompt_eval_count": 4,
+                    "eval_count": 2,
+                }
+            ),
+        ]
+        ndjson = ("\n".join(lines) + "\n").encode("utf-8")
+        transport = httpx.MockTransport(lambda req: httpx.Response(200, content=ndjson))
+        adapter = OllamaAdapter(http_client=httpx.AsyncClient(transport=transport))
+        req = ChatCompletionRequest(
+            model="llama3.2:latest",
+            messages=[ChatMessage(role="user", content="Hello")],
+            stream=True,
+        )
+        chunks = [c async for c in adapter.stream_chat(ProviderContext(), req)]
+        assert len(chunks) == 2
+        assert chunks[0].delta_content == "Hel"
+        assert chunks[0].delta_role == "assistant"
+        assert chunks[1].delta_content == "lo"
+        assert chunks[1].finish_reason == "stop"
+        assert chunks[1].usage is not None and chunks[1].usage.total_tokens == 6

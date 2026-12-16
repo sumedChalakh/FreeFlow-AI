@@ -6,6 +6,7 @@ concurrency safety, and telemetry privacy.
 """
 
 import asyncio
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from backend.providers.base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -40,6 +42,8 @@ from backend.routing.resolver import ModelResolver
 class ControllableMockAdapter(ProviderAdapter):
     """Configurable mock adapter for deterministic routing and failover testing."""
 
+    supports_streaming: bool = True
+
     def __init__(
         self,
         provider_id: str,
@@ -51,6 +55,7 @@ class ControllableMockAdapter(ProviderAdapter):
         self._responses = responses or {}
         self.call_count: int = 0
         self.calls: list[str] = []
+        self.stream_responses: dict[str, list[Any]] = {}
 
     @property
     def adapter_id(self) -> str:
@@ -89,6 +94,35 @@ class ControllableMockAdapter(ProviderAdapter):
                 )
             ],
             usage=UsageInfo(prompt_tokens=10, completion_tokens=20, total_tokens=30),
+        )
+
+    async def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        self.call_count += 1
+        self.calls.append(request.model)
+
+        behavior = self._responses.get(request.model)
+        if isinstance(behavior, Exception):
+            raise behavior
+
+        scripted = self.stream_responses.get(request.model)
+        if scripted is not None:
+            for item in scripted:
+                if isinstance(item, Exception):
+                    raise item
+                yield item
+            return
+
+        yield ChatStreamChunk(
+            id=f"stream-{self._provider_id}-{self.call_count}",
+            provider_id=self._provider_id,
+            model=request.model,
+            delta_role="assistant",
+            delta_content=f"Stream from {self._provider_id}:{request.model}",
+            finish_reason="stop",
         )
 
 
@@ -534,3 +568,60 @@ async def test_telemetry_does_not_leak_prompt_or_message_content(simulated_envir
     assert event.completion_tokens == 20
     assert event.total_tokens == 30
     assert event.latency_ms >= 0.0
+
+
+@pytest.mark.anyio
+async def test_stream_chat_pre_token_failover_and_mid_stream_lock(simulated_environment):
+    """Verify failover occurs before first token, but never after first token."""
+    ollama_adapter: ControllableMockAdapter = simulated_environment["ollama_adapter"]
+    mock_adapter: ControllableMockAdapter = simulated_environment["mock_adapter"]
+    engine = RoutingEngine(
+        catalog=simulated_environment["catalog"],
+        registry=simulated_environment["registry"],
+    )
+    engine.register_profile(
+        RoutingProfile(
+            name="stream_failover",
+            candidates=["ollama:llama3.2:3b", "mock:general-chat"],
+            max_retries=2,
+        )
+    )
+
+    # 1. Pre-first-token failure fails over to mock:general-chat
+    ollama_adapter._responses["llama3.2:3b"] = ProviderUnavailableError("503", provider_id="ollama")
+    req = ChatCompletionRequest(
+        model="stream_failover",
+        messages=[ChatMessage(role="user", content="Hi")],
+        stream=True,
+    )
+    stream_iter, event = await engine.stream_chat(req, profile_name="stream_failover")
+    chunks = [chunk async for chunk in stream_iter]
+    assert event.selected_composite_id == "mock:general-chat"
+    assert event.attempts == 2
+    assert len(chunks) == 1
+    assert "mock:general-chat" in chunks[0].delta_content
+
+    # 2. Mid-stream error after first chunk MUST NOT fail over
+    ollama_adapter._responses.clear()
+    ollama_adapter.call_count = 0
+    mock_adapter.call_count = 0
+    engine.cooldown_tracker.record_success("ollama:llama3.2:3b")
+    ollama_adapter.stream_responses["llama3.2:3b"] = [
+        ChatStreamChunk(
+            id="s1",
+            provider_id="ollama",
+            model="llama3.2:3b",
+            delta_role="assistant",
+            delta_content="first",
+        ),
+        ProviderUnavailableError("connection reset mid-stream", provider_id="ollama"),
+    ]
+    stream_iter2, _ = await engine.stream_chat(req, profile_name="stream_failover")
+    received: list[ChatStreamChunk] = []
+    with pytest.raises(ProviderUnavailableError):
+        async for chunk in stream_iter2:
+            received.append(chunk)
+    assert len(received) == 1
+    assert received[0].delta_content == "first"
+    assert ollama_adapter.call_count == 1
+    assert mock_adapter.call_count == 0

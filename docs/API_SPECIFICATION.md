@@ -1,7 +1,7 @@
 # API specification
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Status:** Core OpenAI-compatible endpoints (`GET /v1/models`, `POST /v1/chat/completions`), health (`GET /health`), and authenticated management API endpoints (`/api/*`) implemented and verified. Streaming (`stream=true`) is currently rejected with HTTP 400 (planned in `P11-T3`). Dashboard web frontend implemented in `backend/dashboard/`.
+**Last updated:** 2026-12-16T18:45:45+05:30  
+**Status:** Core OpenAI-compatible endpoints (`GET /v1/models`, `POST /v1/chat/completions` with JSON and `stream=true` SSE), health (`GET /health`), and authenticated management API endpoints (`/api/*`) implemented and verified. Dashboard web frontend implemented in `backend/dashboard/`.
 
 Base URL (default): `http://127.0.0.1:8000` (configured via `FREEFLOW_API_HOST` and `FREEFLOW_API_PORT`)  
 Default bind: loopback only (`127.0.0.1`).
@@ -36,7 +36,7 @@ Missing/invalid token: `401` with a normalized error body. Do not leak whether a
 ```
 
 - Never return secret values. For providers, return `has_credential: true/false` and redacted hints only.
-- Streaming: not in the first chat-completions slice. When added, use SSE or chunked `text/event-stream` compatible with the documented OpenAI subset.
+- Streaming (`stream=true`): Supported via `text/event-stream` SSE emitting OpenAI `chat.completion.chunk` payloads and terminating with `data: [DONE]`. Failover occurs **only before the first token**; pre-token exhaustion returns standard HTTP JSON errors (`400`/`401`/`404`/`429`/`503`/`504`), while mid-stream errors after the first token emit a terminal SSE `{"error": ...}` chunk and `[DONE]` without switching providers.
 
 ---
 
@@ -72,13 +72,15 @@ Document in implementation which IDs are routing aliases (`auto`, profile names)
 
 ### `POST /v1/chat/completions`
 
-Non-streaming first.
+Supports both non-streaming JSON responses (`stream=false`) and SSE streaming (`stream=true`).
 
-**Request (subset):** `model`, `messages` (`role`, `content`), optional `max_tokens`, `stream` (must be false until streaming ships), optional `tools` (rejected until supported).
+**Request (subset):** `model`, `messages` (`role`, `content`), optional `max_tokens`, `temperature`, `top_p`, `stop`, `stream` (`false` or `true`).
 
-**Success:** OpenAI-like `choices[0].message`, `usage` object. If the provider omitted usage, omit it or set a documented `usage_unknown` extension — **do not invent zeros**.
+**Success (non-streaming):** OpenAI-like `choices[0].message`, `usage` object. If the provider omitted usage, omit it — **do not invent zeros**.
 
-**Errors:** 400 validation; 401; 404 unknown model; 409/422 capability mismatch; 429 after budget exhausted; 502/503 provider failure.
+**Success (streaming, `stream=true`):** `Content-Type: text/event-stream` emitting `data: {"object": "chat.completion.chunk", ...}` deltas followed by `data: [DONE]`. Adapters lacking streaming support (`supports_streaming=false`, e.g. Perplexity) reject `stream=true` with HTTP 400 (`unsupported_capability`).
+
+**Errors:** 400 validation / unsupported capability; 401; 404 unknown model; 409/422 capability mismatch; 429 after budget exhausted; 502/503/504 provider failure (pre-first-token failures return HTTP JSON error envelopes; post-first-token failures emit an SSE error payload and `[DONE]`).
 
 **Compatibility limitations (planned disclosure):**
 

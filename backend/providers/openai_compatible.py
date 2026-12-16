@@ -6,8 +6,10 @@ and extensible error handling hooks without provider-specific conditional branch
 """
 
 import contextlib
+import json
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -19,6 +21,7 @@ from .base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -52,6 +55,7 @@ class OpenAICompatibleAdapter(ProviderAdapter):
     chat_path: str = "/chat/completions"
     models_path: str | None = "/models"
     health_probe_path: str | None = None
+    supports_streaming: bool = True
 
     def __init__(
         self,
@@ -317,6 +321,145 @@ class OpenAICompatibleAdapter(ProviderAdapter):
                 f"Unexpected error during {self.adapter_id} chat completion: {exc}",
                 provider_id=self.adapter_id,
             ) from exc
+
+    async def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Execute an SSE streaming chat completion against an OpenAI-compatible endpoint."""
+        auth = self._resolve_auth(context)
+        if not auth.has_credentials:
+            raise AuthenticationError(
+                f"Credentials not configured for provider {self.adapter_id!r}",
+                provider_id=self.adapter_id,
+            )
+
+        base_url = self._resolve_base_url(context)
+        url = f"{base_url}{self.chat_path}"
+        headers = self._build_headers(context)
+        payload = self._build_chat_payload(request.model_copy(update={"stream": True}))
+
+        client, should_close = self._create_client(context)
+        response: httpx.Response | None = None
+        fallback_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
+        try:
+            req = client.build_request("POST", url, json=payload, headers=headers)
+            req = await auth.apply(req)
+            response = await client.send(req, stream=True)
+
+            if response.status_code >= 400:
+                await response.aread()
+                self._handle_error_response(response)
+
+            async for raw_line in response.aiter_lines():
+                line = raw_line.strip()
+                if not line or line.startswith(":"):
+                    continue
+                if not line.startswith("data:"):
+                    continue
+                data_str = line[5:].strip()
+                if data_str == "[DONE]":
+                    break
+                try:
+                    data = json.loads(data_str)
+                except json.JSONDecodeError as exc:
+                    raise MalformedResponseError(
+                        f"Invalid JSON in SSE stream from {self.adapter_id}: {exc}",
+                        provider_id=self.adapter_id,
+                    ) from exc
+
+                chunk = self._parse_stream_chunk(data, request.model, fallback_id)
+                if chunk is not None:
+                    yield chunk
+
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                f"Timeout during streaming chat completion from {self.adapter_id} at {base_url}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise ProviderUnavailableError(
+                f"Network error streaming from {self.adapter_id} at {base_url}: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderUnavailableError(
+                f"Unexpected error during {self.adapter_id} streaming chat: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        finally:
+            if response is not None:
+                with contextlib.suppress(Exception):
+                    await response.aclose()
+            if should_close:
+                with contextlib.suppress(Exception):
+                    await client.aclose()
+
+    def _parse_stream_chunk(
+        self,
+        data: dict[str, Any],
+        requested_model: str,
+        fallback_id: str,
+    ) -> ChatStreamChunk | None:
+        """Parse an OpenAI-format SSE JSON event into a ChatStreamChunk."""
+        if not isinstance(data, dict):
+            raise MalformedResponseError(
+                f"Provider {self.adapter_id!r} emitted non-object SSE chunk",
+                provider_id=self.adapter_id,
+            )
+        if isinstance(data.get("error"), dict):
+            err_obj = data["error"]
+            msg = err_obj.get("message") or f"Upstream stream error from {self.adapter_id}"
+            raise ProviderUnavailableError(msg, provider_id=self.adapter_id, details=data)
+
+        choices = data.get("choices")
+        delta_content = ""
+        delta_role: str | None = None
+        finish_reason: str | None = None
+        if isinstance(choices, list) and choices:
+            first = choices[0] if isinstance(choices[0], dict) else {}
+            raw_delta = first.get("delta")
+            delta: dict[str, Any] = raw_delta if isinstance(raw_delta, dict) else {}
+            raw_content = delta.get("content")
+            if isinstance(raw_content, str):
+                delta_content = raw_content
+            raw_role = delta.get("role")
+            if isinstance(raw_role, str):
+                delta_role = raw_role
+            raw_finish = first.get("finish_reason")
+            if isinstance(raw_finish, str):
+                finish_reason = raw_finish
+
+        usage_data = data.get("usage")
+        usage: UsageInfo | None = None
+        if isinstance(usage_data, dict):
+            p_tok = usage_data.get("prompt_tokens")
+            c_tok = usage_data.get("completion_tokens")
+            t_tok = usage_data.get("total_tokens")
+            usage = UsageInfo(
+                prompt_tokens=int(p_tok) if p_tok is not None else None,
+                completion_tokens=int(c_tok) if c_tok is not None else None,
+                total_tokens=int(t_tok) if t_tok is not None else None,
+                is_estimated=False,
+            )
+
+        if not delta_content and delta_role is None and finish_reason is None and usage is None:
+            return None
+
+        created_at = data.get("created")
+        return ChatStreamChunk(
+            id=str(data.get("id") or fallback_id),
+            provider_id=self.adapter_id,
+            model=str(data.get("model") or requested_model),
+            delta_content=delta_content,
+            delta_role=delta_role,
+            finish_reason=finish_reason,
+            usage=usage,
+            created_at=created_at if isinstance(created_at, int) else int(time.time()),
+        )
 
     async def aclose(self) -> None:
         """Close HTTP client resources if owned by this adapter."""

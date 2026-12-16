@@ -5,8 +5,10 @@ against local Ollama runtime instances conforming to ProviderAdapter.
 """
 
 import contextlib
+import json
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -17,6 +19,7 @@ from .base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -94,6 +97,8 @@ def detect_ollama_capabilities(
 
 class OllamaAdapter(ProviderAdapter):
     """Adapter for the local Ollama REST API."""
+
+    supports_streaming: bool = True
 
     def __init__(
         self,
@@ -265,16 +270,10 @@ class OllamaAdapter(ProviderAdapter):
                 latency_ms=latency_ms,
             )
 
-    async def complete_chat(
-        self,
-        context: ProviderContext,
-        request: ChatCompletionRequest,
-    ) -> ChatCompletionResponse:
-        """Execute a non-streaming chat completion using Ollama's /api/chat."""
-        base_url = self._get_base_url(context)
-        url = f"{base_url}/api/chat"
-
-        # Build payload conforming to Ollama API
+    def _build_chat_payload(
+        self, request: ChatCompletionRequest, *, stream: bool
+    ) -> dict[str, Any]:
+        """Build Ollama /api/chat JSON payload."""
         messages_payload = [{"role": msg.role, "content": msg.content} for msg in request.messages]
 
         options: dict[str, Any] = {}
@@ -290,10 +289,21 @@ class OllamaAdapter(ProviderAdapter):
         payload: dict[str, Any] = {
             "model": request.model,
             "messages": messages_payload,
-            "stream": False,
+            "stream": stream,
         }
         if options:
             payload["options"] = options
+        return payload
+
+    async def complete_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> ChatCompletionResponse:
+        """Execute a non-streaming chat completion using Ollama's /api/chat."""
+        base_url = self._get_base_url(context)
+        url = f"{base_url}/api/chat"
+        payload = self._build_chat_payload(request, stream=False)
 
         client = self._create_client(context)
 
@@ -400,6 +410,120 @@ class OllamaAdapter(ProviderAdapter):
                 f"Unexpected error during Ollama chat completion: {exc}",
                 provider_id=self.adapter_id,
             ) from exc
+
+    async def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Execute an NDJSON streaming chat completion using Ollama's /api/chat."""
+        base_url = self._get_base_url(context)
+        url = f"{base_url}/api/chat"
+        payload = self._build_chat_payload(request, stream=True)
+        client = self._create_client(context)
+        close_client = client is not self._http_client
+        response: httpx.Response | None = None
+        stream_id = f"ollama-cmpl-{uuid.uuid4().hex[:12]}"
+
+        try:
+            req = client.build_request("POST", url, json=payload, headers=context.extra_headers)
+            response = await client.send(req, stream=True)
+
+            if response.status_code == 404:
+                await response.aread()
+                raise ModelNotFoundError(model_id=request.model, provider_id=self.adapter_id)
+            if response.status_code >= 500:
+                await response.aread()
+                raise ProviderUnavailableError(
+                    f"Ollama server error during streaming: HTTP {response.status_code}",
+                    provider_id=self.adapter_id,
+                    status_code=response.status_code,
+                )
+            if response.status_code != 200:
+                await response.aread()
+                raise InvalidRequestError(
+                    f"Ollama rejected streaming chat request: HTTP {response.status_code}",
+                    provider_id=self.adapter_id,
+                    status_code=response.status_code,
+                )
+
+            first_chunk = True
+            async for raw_line in response.aiter_lines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    data = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise MalformedResponseError(
+                        f"Invalid JSON in Ollama stream: {exc}",
+                        provider_id=self.adapter_id,
+                    ) from exc
+
+                msg_obj = data.get("message")
+                content = msg_obj.get("content", "") if isinstance(msg_obj, dict) else ""
+                role = (
+                    msg_obj.get("role", "assistant") if isinstance(msg_obj, dict) else "assistant"
+                )
+                done = bool(data.get("done", False))
+                finish_reason = (data.get("done_reason") or "stop") if done else None
+
+                usage: UsageInfo | None = None
+                if done:
+                    p_cnt = data.get("prompt_eval_count")
+                    e_cnt = data.get("eval_count")
+                    if p_cnt is not None or e_cnt is not None:
+                        p_tok = int(p_cnt) if p_cnt is not None else None
+                        c_tok = int(e_cnt) if e_cnt is not None else None
+                        t_tok = (
+                            (p_tok or 0) + (c_tok or 0)
+                            if (p_tok is not None or c_tok is not None)
+                            else None
+                        )
+                        usage = UsageInfo(
+                            prompt_tokens=p_tok,
+                            completion_tokens=c_tok,
+                            total_tokens=t_tok,
+                            is_estimated=False,
+                        )
+
+                yield ChatStreamChunk(
+                    id=stream_id,
+                    provider_id=self.adapter_id,
+                    model=data.get("model") or request.model,
+                    delta_content=content,
+                    delta_role=role if first_chunk else None,
+                    finish_reason=finish_reason,
+                    usage=usage,
+                )
+                first_chunk = False
+                if done:
+                    break
+
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                f"Timeout waiting for Ollama stream from model {request.model!r}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except (httpx.ConnectError, httpx.NetworkError) as exc:
+            raise ProviderUnavailableError(
+                f"Failed to connect to Ollama at {base_url}: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderUnavailableError(
+                f"Unexpected error during Ollama streaming: {exc}",
+                provider_id=self.adapter_id,
+            ) from exc
+        finally:
+            if response is not None:
+                with contextlib.suppress(Exception):
+                    await response.aclose()
+            if close_client:
+                with contextlib.suppress(Exception):
+                    await client.aclose()
 
     async def aclose(self) -> None:
         """Close underlying HTTP client if configured."""

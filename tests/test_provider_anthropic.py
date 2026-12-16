@@ -578,3 +578,51 @@ async def test_anthropic_max_tokens_override_and_configurable_default():
         ),
     )
     assert captured[1]["max_tokens"] == 150
+
+
+@pytest.mark.anyio
+async def test_anthropic_stream_chat_sse():
+    """Verify Anthropic Messages SSE streaming parses deltas, stop_reason, and usage."""
+    import json
+
+    e1 = json.dumps(
+        {
+            "type": "message_start",
+            "message": {"id": "msg_123", "model": "claude-3-5-sonnet-20241022"},
+        }
+    )
+    e2 = json.dumps(
+        {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hi Claude"}}
+    )
+    e3 = json.dumps(
+        {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn"},
+            "usage": {"input_tokens": 6, "output_tokens": 3},
+        }
+    )
+    e4 = json.dumps({"type": "message_stop"})
+    sse_payload = f"data: {e1}\n\ndata: {e2}\n\ndata: {e3}\n\ndata: {e4}\n\n".encode()
+
+    adapter = AnthropicAdapter(
+        api_key="sk-ant-test",
+        http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, content=sse_payload))
+        ),
+    )
+    chunks = [
+        c
+        async for c in adapter.stream_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="claude-3-5-sonnet-20241022",
+                messages=[ChatMessage(role="user", content="hi")],
+                stream=True,
+            ),
+        )
+    ]
+    assert len(chunks) == 2
+    assert chunks[0].id == "msg_123"
+    assert chunks[0].delta_content == "Hi Claude"
+    assert chunks[1].finish_reason == "stop"
+    assert chunks[1].usage is not None and chunks[1].usage.total_tokens == 9

@@ -4,6 +4,7 @@ Inherits from OpenAICompatibleAdapter to provide chat completions and model
 discovery targeting the official DeepSeek API (https://api.deepseek.com).
 """
 
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ from .auth import BearerTokenAuth, MissingAuth, ProviderAuth
 from .base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
+    ChatStreamChunk,
     ModelCapability,
     ProviderContext,
     ProviderModel,
@@ -131,6 +133,21 @@ class DeepSeekAdapter(OpenAICompatibleAdapter):
                 provider_id=self.adapter_id,
             )
         return await super().complete_chat(context, request)
+
+    async def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Execute streaming chat completion with DeepSeek thinking mode guardrails."""
+        if self._is_thinking_request(request) and self._has_tools(request):
+            raise InvalidRequestError(
+                "Thinking mode with tools is unsupported because FreeFlow AI does not "
+                "preserve reasoning_content across multi-turn tool turns",
+                provider_id=self.adapter_id,
+            )
+        async for chunk in super().stream_chat(context, request):
+            yield chunk
 
     def _build_chat_payload(self, request: ChatCompletionRequest) -> dict[str, Any]:
         """Build chat completion payload, forwarding tools and options when present."""

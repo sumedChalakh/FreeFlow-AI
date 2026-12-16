@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T18:34:58+05:30  
+**Last updated:** 2026-12-16T18:45:45+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T18:45:45+05:30 — Phase 11 (`P11-T3`): SSE Streaming for `/v1/chat/completions`
+
+- **Start:** 2026-12-16T18:36:00+05:30
+- **End:** 2026-12-16T18:45:45+05:30
+- **Objective:** Implement `P11-T3` SSE streaming with adapter capability flags, pre-first-token failover only, mid-stream error handling, and updated API/routing docs. Also align `PROVIDER_INTEGRATIONS.md` ("mock-tested, awaiting live smoke test") and `PROJECT_STATUS.md` (items blocked on `.env` API keys) per owner guidance.
+- **Changes:**
+  - `backend/providers/`: Added `ChatStreamChunk` and `supports_streaming` / `stream_chat` across `base.py`, `__init__.py`, `openai_compatible.py`, `ollama.py`, `gemini.py`, `anthropic.py`, `deepseek.py`, `perplexity.py`, and `mock.py`.
+  - `backend/routing/engine.py`: Added `stream_chat()` (primes first chunk before returning stream so retryable pre-token errors fail over and post-token errors never switch providers).
+  - `backend/api/routes.py` & `models.py`: Enabled `stream=True` SSE `text/event-stream` output (`chat.completion.chunk` + `data: [DONE]`).
+  - `tests/`: Added 8 streaming tests across `test_api_v1.py`, `test_routing.py`, `test_openai_compatible_base.py`, `test_ollama.py`, `test_provider_gemini.py`, `test_provider_anthropic.py`.
+  - Updated `README.md`, `docs/API_SPECIFICATION.md`, `docs/ROUTING_AND_FAILOVER.md`, `docs/PROVIDER_INTEGRATIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (398 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (196 files formatted), `uv run mypy backend scripts` (46 source files clean).
+- **Next Action:** Implement `P11-T4` (secure credential handling via `keyring`, feature-flagged off by default).
 
 ---
 

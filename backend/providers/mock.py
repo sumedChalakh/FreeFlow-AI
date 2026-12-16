@@ -6,12 +6,14 @@ without requiring external networks, live credentials, or daemon processes.
 
 import time
 import uuid
+from collections.abc import AsyncIterator
 
 from .base import (
     ChatChoice,
     ChatCompletionRequest,
     ChatCompletionResponse,
     ChatMessage,
+    ChatStreamChunk,
     ConnectionHealth,
     ModelCapability,
     ProviderAdapter,
@@ -26,11 +28,14 @@ from .errors import (
     ProviderTimeoutError,
     ProviderUnavailableError,
     RateLimitError,
+    UnsupportedCapabilityError,
 )
 
 
 class MockProviderAdapter(ProviderAdapter):
     """Mock implementation of ProviderAdapter for deterministic testing."""
+
+    supports_streaming: bool = True
 
     def __init__(
         self,
@@ -196,5 +201,98 @@ class MockProviderAdapter(ProviderAdapter):
                 )
             ],
             created_at=int(time.time()),
+            usage=usage,
+        )
+
+    async def stream_chat(
+        self,
+        context: ProviderContext,
+        request: ChatCompletionRequest,
+    ) -> AsyncIterator[ChatStreamChunk]:
+        """Simulate deterministic streaming chunks and pre/mid-stream failure modes."""
+        if context.api_key == "invalid-key":
+            raise AuthenticationError(
+                "Mock authentication rejected: invalid API key",
+                provider_id=self.adapter_id,
+            )
+
+        if request.model == "mock-timeout":
+            raise ProviderTimeoutError(
+                "Simulated timeout on mock provider",
+                provider_id=self.adapter_id,
+            )
+        if request.model == "mock-unavailable":
+            raise ProviderUnavailableError(
+                "Simulated 503 service unavailable on mock provider",
+                provider_id=self.adapter_id,
+            )
+        if request.model == "mock-ratelimit":
+            raise RateLimitError(
+                "Simulated rate limit exceeded on mock provider",
+                provider_id=self.adapter_id,
+                retry_after=5.0,
+            )
+        if request.model == "mock-malformed":
+            raise MalformedResponseError(
+                "Simulated malformed response payload from mock provider",
+                provider_id=self.adapter_id,
+            )
+
+        stream_id = f"mock-cmpl-{uuid.uuid4().hex[:8]}"
+        if request.model == "mock-stream-mid-error":
+            yield ChatStreamChunk(
+                id=stream_id,
+                provider_id=self.adapter_id,
+                model=request.model,
+                delta_role="assistant",
+                delta_content="Partial ",
+            )
+            raise ProviderUnavailableError(
+                "Simulated mid-stream disconnect on mock provider",
+                provider_id=self.adapter_id,
+            )
+
+        if request.model not in self._models:
+            raise ModelNotFoundError(
+                model_id=request.model,
+                provider_id=self.adapter_id,
+            )
+
+        model_meta = self._models[request.model]
+        if not model_meta.capabilities.supports_streaming:
+            raise UnsupportedCapabilityError(
+                f"Model {request.model!r} does not support streaming",
+                provider_id=self.adapter_id,
+            )
+
+        prompt_chars = sum(len(m.content) for m in request.messages)
+        prompt_tokens = max(1, prompt_chars // 4)
+        completion_tokens = max(1, len(self._default_reply) // 4)
+        usage = UsageInfo(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+            is_estimated=False,
+        )
+
+        midpoint = max(1, len(self._default_reply) // 2)
+        yield ChatStreamChunk(
+            id=stream_id,
+            provider_id=self.adapter_id,
+            model=request.model,
+            delta_role="assistant",
+            delta_content=self._default_reply[:midpoint],
+        )
+        yield ChatStreamChunk(
+            id=stream_id,
+            provider_id=self.adapter_id,
+            model=request.model,
+            delta_content=self._default_reply[midpoint:],
+        )
+        yield ChatStreamChunk(
+            id=stream_id,
+            provider_id=self.adapter_id,
+            model=request.model,
+            finish_reason="stop",
             usage=usage,
         )

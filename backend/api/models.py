@@ -78,7 +78,7 @@ class ChatCompletionRequestPayload(BaseModel):
     )
     stream: bool = Field(
         default=False,
-        description="Whether to stream partial tokens. Not supported in this slice.",
+        description="Whether to stream partial tokens via Server-Sent Events (SSE).",
     )
     stop: list[str] | str | None = Field(
         default=None,

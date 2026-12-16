@@ -1,7 +1,7 @@
 # Routing and failover
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Status:** Implemented and verified in `backend/routing/` (`RoutingEngine`, `ModelResolver`, `CooldownTracker`, `RoutingDecisionEvent`), including provider routability filtering (`is_provider_routable`), timeout propagation, and exception containment. Covered by `tests/test_routing.py` and `tests/test_reliability_and_security.py`. Learned router integration planned in Phase 14.
+**Last updated:** 2026-12-16T18:45:45+05:30  
+**Status:** Implemented and verified in `backend/routing/` (`RoutingEngine`, `ModelResolver`, `CooldownTracker`, `RoutingDecisionEvent`), including non-streaming and SSE streaming (`stream_chat` with pre-first-token failover only), provider routability filtering (`is_provider_routable`), timeout propagation, and exception containment. Covered by `tests/test_routing.py` and `tests/test_reliability_and_security.py`. Learned router integration planned in Phase 14.
 
 The gateway cannot promise a fixed quantity of free tokens. Routing only chooses among **eligible** deployments the user configured.
 
@@ -80,8 +80,10 @@ Use exponential backoff with jitter. **Never retry forever.** `max_attempts` on 
 
 ## Streaming
 
-- Non-streaming is implemented and tested. Streaming (`stream=True`) is currently rejected with HTTP 400 and scheduled for `P11-T3`.
-- Once `P11-T3` lands: if a streamed response has emitted its first token, do **not** switch providers (avoid duplicate/corrupted output); failover is permitted only before the first token.
+- Non-streaming and SSE streaming (`RoutingEngine.stream_chat`) are implemented and verified.
+- Adapter capability flag `ProviderAdapter.supports_streaming` (and per-model `ModelCapability.supports_streaming`) excludes non-streaming deployments (`PerplexityAdapter`, `mock-no-usage`) before dispatch.
+- **Pre-first-token failover:** `RoutingEngine.stream_chat` primes the first chunk before returning the stream iterator; retryable errors before the first token fail over cleanly to the next eligible candidate.
+- **Post-first-token lock:** Once the first chunk is emitted, `RoutingEngine.stream_chat` **never** switches providers; mid-stream errors record cooldown failure and terminate via SSE error event + `[DONE]`.
 
 ---
 

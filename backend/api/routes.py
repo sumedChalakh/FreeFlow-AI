@@ -5,10 +5,17 @@ protected by Bearer token authentication, and integrated with ModelCatalog
 and RoutingEngine.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import json
+from collections.abc import AsyncIterator
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 
 from backend.catalog.service import ModelCatalog
+from backend.logger import logger
 from backend.providers.base import ChatCompletionRequest, ChatMessage
+from backend.providers.errors import ProviderError
 from backend.routing.engine import RoutingEngine
 
 from .deps import get_catalog, get_routing_engine, verify_token
@@ -73,23 +80,14 @@ async def list_models(
 @v1_router.post(
     "/chat/completions",
     response_model=ChatCompletionResponsePayload,
-    summary="Create a non-streaming chat completion",
+    summary="Create a chat completion (JSON or SSE stream)",
 )
 async def create_chat_completion(
     payload: ChatCompletionRequestPayload,
     _token: str = Depends(verify_token),  # noqa: B008
     engine: RoutingEngine = Depends(get_routing_engine),  # noqa: B008
-) -> ChatCompletionResponsePayload:
-    """Execute a non-streaming chat completion.
-
-    Streaming is explicitly not supported in this version.
-    """
-    if payload.stream:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Streaming is not currently supported in FreeFlow AI. Please set stream=false.",
-        )
-
+) -> ChatCompletionResponsePayload | StreamingResponse:
+    """Execute a chat completion, returning JSON or text/event-stream SSE when stream=true."""
     # Convert API message models to internal ChatMessage domain models
     internal_messages = [
         ChatMessage(
@@ -106,9 +104,70 @@ async def create_chat_completion(
         max_tokens=payload.max_tokens,
         temperature=payload.temperature,
         top_p=payload.top_p,
-        stream=False,
+        stream=payload.stream,
         stop=payload.stop,
     )
+
+    if payload.stream:
+        chunk_iter, _ = await engine.stream_chat(
+            internal_request,
+            target=payload.model,
+        )
+
+        async def _sse_event_stream() -> AsyncIterator[str]:
+            try:
+                async for chunk in chunk_iter:
+                    delta: dict[str, Any] = {}
+                    if chunk.delta_role is not None:
+                        delta["role"] = chunk.delta_role
+                    if chunk.delta_content:
+                        delta["content"] = chunk.delta_content
+                    event_payload: dict[str, Any] = {
+                        "id": chunk.id,
+                        "object": "chat.completion.chunk",
+                        "created": chunk.created_at,
+                        "model": chunk.model,
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": delta,
+                                "finish_reason": chunk.finish_reason,
+                            }
+                        ],
+                    }
+                    if chunk.usage is not None:
+                        event_payload["usage"] = {
+                            "prompt_tokens": chunk.usage.prompt_tokens,
+                            "completion_tokens": chunk.usage.completion_tokens,
+                            "total_tokens": chunk.usage.total_tokens,
+                        }
+                    yield f"data: {json.dumps(event_payload)}\n\n"
+            except ProviderError as exc:
+                err_payload = {
+                    "error": {
+                        "message": exc.message,
+                        "type": exc.category.value,
+                        "code": exc.category.value,
+                    }
+                }
+                yield f"data: {json.dumps(err_payload)}\n\n"
+            except Exception as exc:
+                logger.error("Unexpected mid-stream error in SSE generator", error=str(exc))
+                err_payload = {
+                    "error": {
+                        "message": "Stream interrupted by an internal error.",
+                        "type": "api_error",
+                        "code": "internal_server_error",
+                    }
+                }
+                yield f"data: {json.dumps(err_payload)}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(
+            _sse_event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     response, _ = await engine.complete_chat(
         internal_request,

@@ -79,7 +79,7 @@ Authoritative live status: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
 
 ### 1. OpenAI-Compatible HTTP API (`/v1`)
 - **`GET /v1/models`:** Lists available routing profile aliases (`default`, `coding`, `fast`, `reasoning`) and discovered model deployments in standard OpenAI format without triggering external discovery.
-- **`POST /v1/chat/completions`:** Executes chat completions using target model tags or profile aliases. Preserves genuine token usage metadata without fabricating counts.
+- **`POST /v1/chat/completions`:** Executes non-streaming (`stream=false`) or SSE streaming (`stream=true`, `text/event-stream`) chat completions with pre-first-token failover only. Preserves genuine token usage metadata without fabricating counts.
 - **Error Normalization:** Converts provider errors and validation failures into standard OpenAI envelopes (`message`, `type`, `code`, `param`) with zero traceback or sensitive file path leakage.
 
 ### 2. Intelligent Routing Engine & Bounded Failover
@@ -241,8 +241,7 @@ Automated testing is configured via GitHub Actions ([`.github/workflows/ci.yml`]
 
 ## Verified Limitations
 
-- **Streaming Unsupported (until `P11-T3`):** Token streaming (`stream=True`) is currently rejected with HTTP 400.
-- **Hosted Providers Mock-Tested Only:** Hosted adapters (`openai`, `groq`, `mistral`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `together`, `perplexity`) are implemented and verified with hermetic mocks, not live-verified against upstream APIs (`OQ-004` primary free-tier provider selection pending).
+- **Hosted Providers Mock-Tested Only:** Gemini, Groq, and optional OpenRouter are **mock-tested, awaiting live smoke test**; other hosted adapters (`openai`, `mistral`, `anthropic`, `deepseek`, `together`, `perplexity`) remain **mock-tested, not live-verified**.
 - **Environment-Only Credentials:** API keys are loaded from environment variables only; Windows `keyring` storage (`OQ-005`) is approved as off-by-default and not yet enabled (`P11-T4`).
 - **Read-Only Profiles:** Routing profile editing via dashboard is planned for a future release; profiles are currently configured via code or startup restoration.
 

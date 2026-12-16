@@ -1,7 +1,7 @@
 # Provider integrations
 
-**Last updated:** 2026-12-16T18:34:58+05:30  
-**Status:** Provider adapter interface (`backend/providers/base.py`), auth strategies (`backend/providers/auth.py`), generic `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`, optional `openai_compat` registration), `ProviderFactory`, local `ollama`, `mock`, and 9 hosted adapters implemented and verified with hermetic mocks / local fake HTTP server. Under `OQ-004`, **Gemini** and **Groq** are the primary free-tier providers and **OpenRouter** is an optional third (`2026-12-16` official docs verified; manual smoke script in `scripts/smoke_hosted.py`). All other hosted adapters remain **mock-tested, not live-verified**.
+**Last updated:** 2026-12-16T18:45:45+05:30  
+**Status:** Provider adapter interface (`backend/providers/base.py`), auth strategies (`backend/providers/auth.py`), generic `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`, optional `openai_compat` registration), `ProviderFactory`, local `ollama`, `mock`, and 9 hosted adapters implemented with streaming (`stream_chat` on OpenAI-compat, Ollama, Gemini, Anthropic, Mock; explicitly unsupported on Perplexity) and verified with hermetic mocks / local fake HTTP server. Under `OQ-004`, **Gemini** and **Groq** are **mock-tested, awaiting live smoke test** (and **OpenRouter** is optional); all other hosted adapters remain **mock-tested, not live-verified**.
 
 ---
 
@@ -47,12 +47,12 @@ Do not modify core routing `if provider == ...` trees for each vendor.
 | `ollama` | Local runtime (`http://127.0.0.1:11434`, `/api/tags`, `/api/chat`) | `NoAuth` or optional Bearer (`FREEFLOW_OLLAMA_API_KEY`) | **Implemented & mock-tested** (local runtime supported) |
 | `openai_compat` | Generic OpenAI-compatible (`backend/providers/openai_compatible.py`, opt-in via `FREEFLOW_OPENAI_COMPAT_BASE_URL`) | `NoAuth`, Bearer, or custom `FREEFLOW_OPENAI_COMPAT_AUTH_HEADER` (`FREEFLOW_OPENAI_COMPAT_API_KEY`) | **Implemented & fake-server verified** (`P11-T1`) |
 | `openai` | `https://api.openai.com/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_OPENAI_API_KEY`, `OPENAI_API_KEY`) | **Mock-tested, not live-verified** |
-| `groq` | `https://api.groq.com/openai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_GROQ_API_KEY`, `GROQ_API_KEY`) | **Primary (`OQ-004`); docs verified `2026-12-16`, mock-tested (awaiting owner smoke run)** |
+| `groq` | `https://api.groq.com/openai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_GROQ_API_KEY`, `GROQ_API_KEY`) | **Primary (`OQ-004`); docs verified `2026-12-16`, mock-tested, awaiting live smoke test** |
 | `mistral` | `https://api.mistral.ai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_MISTRAL_API_KEY`, `MISTRAL_API_KEY`) | **Mock-tested, not live-verified** |
 | `anthropic` | `https://api.anthropic.com/v1` (native Messages API `/messages`, `/models`) | Header `x-api-key` (`FREEFLOW_ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY`) | **Mock-tested, not live-verified** |
-| `gemini` | `https://generativelanguage.googleapis.com/v1beta` (native `:generateContent`, `/models`) | Header `x-goog-api-key` (`FREEFLOW_GEMINI_API_KEY`, `FREEFLOW_GOOGLE_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`) | **Primary (`OQ-004`); docs verified `2026-12-16`, mock-tested (awaiting owner smoke run)** |
+| `gemini` | `https://generativelanguage.googleapis.com/v1beta` (native `:generateContent` / `:streamGenerateContent?alt=sse`, `/models`) | Header `x-goog-api-key` (`FREEFLOW_GEMINI_API_KEY`, `FREEFLOW_GOOGLE_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`) | **Primary (`OQ-004`); docs verified `2026-12-16`, mock-tested, awaiting live smoke test** |
 | `deepseek` | `https://api.deepseek.com` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_DEEPSEEK_API_KEY`, `DEEPSEEK_API_KEY`) | **Mock-tested, not live-verified** |
-| `openrouter` | `https://openrouter.ai/api/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_OPENROUTER_API_KEY`, `OPENROUTER_API_KEY`) | **Optional 3rd (`OQ-004`); docs verified `2026-12-16`, mock-tested (awaiting owner smoke run)** |
+| `openrouter` | `https://openrouter.ai/api/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_OPENROUTER_API_KEY`, `OPENROUTER_API_KEY`) | **Optional 3rd (`OQ-004`); docs verified `2026-12-16`, mock-tested, awaiting live smoke test** |
 | `together` | `https://api.together.ai/v1` (`/models`, `/chat/completions`) | Bearer (`FREEFLOW_TOGETHER_API_KEY`, `TOGETHER_API_KEY`) | **Mock-tested, not live-verified** |
 | `perplexity` | `https://api.perplexity.ai` (`/v1/agent`, curated catalog) | Bearer (`FREEFLOW_PERPLEXITY_API_KEY`, `PERPLEXITY_API_KEY`) | **Mock-tested, not live-verified** |
 
@@ -115,13 +115,13 @@ uv run python -m scripts.smoke_hosted --include-openrouter --chat
 
 ## Streaming and tools
 
-Document per adapter after reading official docs:
-
-- Streaming encoding.
-- Tool-call JSON shape.
-- Vision part encoding.
-
-Until verified, the gateway reports unsupported.
+- **Streaming (`P11-T3`):**
+  - `OpenAICompatibleAdapter` (OpenAI, Groq, Mistral, DeepSeek, OpenRouter, Together, `openai_compat`): SSE `POST /chat/completions` (`stream=true`).
+  - `OllamaAdapter`: NDJSON `POST /api/chat` (`stream=true`).
+  - `GeminiAdapter`: SSE `POST /models/{model}:streamGenerateContent?alt=sse`.
+  - `AnthropicAdapter`: SSE `POST /messages` (`stream=true`).
+  - `PerplexityAdapter`: `supports_streaming=False` (explicitly raises `UnsupportedCapabilityError`).
+- **Tools / Vision:** Documented per model capability metadata; unknown capabilities stay `False`/`None`.
 
 ---
 

@@ -628,3 +628,60 @@ async def test_gemini_max_tokens_omitted_when_unspecified():
     # When max_tokens is None, generationConfig is omitted or lacks maxOutputTokens
     gen_config = captured_payload.get("generationConfig", {})
     assert "maxOutputTokens" not in gen_config
+
+
+@pytest.mark.anyio
+async def test_gemini_stream_chat_sse():
+    """Verify Gemini streamGenerateContent?alt=sse parses text deltas and usage."""
+    import json
+
+    e1 = json.dumps(
+        {
+            "candidates": [{"content": {"parts": [{"text": "Hello "}], "role": "model"}}],
+            "modelVersion": "gemini-2.5-flash",
+        }
+    )
+    e2 = json.dumps(
+        {
+            "candidates": [
+                {
+                    "content": {"parts": [{"text": "Gemini"}], "role": "model"},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 5,
+                "candidatesTokenCount": 2,
+                "totalTokenCount": 7,
+            },
+        }
+    )
+    sse_payload = f"data: {e1}\n\ndata: {e2}\n\n".encode()
+
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(200, content=sse_payload)
+
+    adapter = GeminiAdapter(
+        api_key="AIzaSy-test",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    chunks = [
+        c
+        async for c in adapter.stream_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="gemini-2.5-flash",
+                messages=[ChatMessage(role="user", content="hi")],
+                stream=True,
+            ),
+        )
+    ]
+    assert "streamGenerateContent?alt=sse" in captured_urls[0]
+    assert len(chunks) == 2
+    assert chunks[0].delta_content == "Hello "
+    assert chunks[1].delta_content == "Gemini"
+    assert chunks[1].finish_reason == "stop"
+    assert chunks[1].usage is not None and chunks[1].usage.total_tokens == 7

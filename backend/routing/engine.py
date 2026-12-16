@@ -6,8 +6,9 @@ Produces structured telemetry decision events without logging prompt or message 
 """
 
 import asyncio
+import contextlib
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 
 from backend.catalog.models import CatalogEntry
 from backend.catalog.service import ModelCatalog, default_catalog
@@ -15,12 +16,15 @@ from backend.logger import logger
 from backend.providers.base import (
     ChatCompletionRequest,
     ChatCompletionResponse,
+    ChatStreamChunk,
 )
 from backend.providers.errors import (
     ErrorCategory,
+    MalformedResponseError,
     ModelNotFoundError,
     ProviderError,
     ProviderUnavailableError,
+    UnsupportedCapabilityError,
 )
 from backend.providers.registry import ProviderRegistry
 from backend.providers.registry import registry as default_registry
@@ -180,6 +184,85 @@ class RoutingEngine:
 
         return candidates
 
+    def _prepare_execution(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        target: str | None = None,
+        profile_name: str | None = None,
+        request_id: str | None = None,
+        start_time: float,
+    ) -> tuple[
+        str,
+        str,
+        RoutingProfile | None,
+        bool,
+        int,
+        list[CatalogEntry],
+    ]:
+        """Resolve routing mode, candidates, retry ceiling, and active non-cooldown targets."""
+        effective_target = target or request.model
+        parsed_target: TargetResolution | None = None
+        profile: RoutingProfile | None = None
+
+        if profile_name is not None:
+            profile = self.get_profile(profile_name)
+            if profile is None:
+                raise ModelNotFoundError(
+                    f"Routing profile {profile_name!r} not found",
+                    provider_id="routing",
+                )
+            routing_mode = "profile"
+            requested_label = f"profile:{profile_name}"
+            is_explicit = False
+            candidates = self._select_profile_candidates(profile, request)
+            max_retries = profile.max_retries
+        elif effective_target in self._profiles:
+            profile = self._profiles[effective_target]
+            routing_mode = "profile"
+            requested_label = f"profile:{effective_target}"
+            is_explicit = False
+            candidates = self._select_profile_candidates(profile, request)
+            max_retries = profile.max_retries
+        else:
+            parsed_target = self._resolver.parse_target(effective_target)
+            is_explicit = parsed_target.is_explicit
+            routing_mode = "explicit" if is_explicit else "model_id"
+            requested_label = effective_target
+            candidates = self._resolver.resolve_candidates(request, target=effective_target)
+            max_retries = 0 if is_explicit else 2
+
+        active_candidates: list[CatalogEntry] = []
+        cooldown_candidates: list[CatalogEntry] = []
+        for cand in candidates:
+            if self._cooldown.is_in_cooldown(cand.composite_id):
+                cooldown_candidates.append(cand)
+            else:
+                active_candidates.append(cand)
+
+        if not active_candidates:
+            total_duration_ms = (self._clock() - start_time) * 1000.0
+            _ = RoutingDecisionEvent(
+                request_id=request_id,
+                routing_mode=routing_mode,
+                requested_target=requested_label,
+                profile_name=profile.name if profile else None,
+                attempts=0,
+                failover_history=[],
+                success=False,
+                latency_ms=total_duration_ms,
+                error_category=ErrorCategory.UNAVAILABLE.value,
+                error_message="All candidate deployments are temporarily in cooldown",
+            )
+            raise RoutingExhaustedError(
+                f"All candidate deployments for {requested_label!r} are currently in cooldown",
+                details={
+                    "cooldown_candidates": [c.composite_id for c in cooldown_candidates],
+                },
+            )
+
+        return routing_mode, requested_label, profile, is_explicit, max_retries, active_candidates
+
     async def complete_chat(
         self,
         request: ChatCompletionRequest,
@@ -207,74 +290,20 @@ class RoutingEngine:
         """
         start_time = self._clock()
         failover_history: list[FailoverAttempt] = []
-
-        # Determine target and routing mode
-        effective_target = target or request.model
-        parsed_target: TargetResolution | None = None
-        profile: RoutingProfile | None = None
-
-        if profile_name is not None:
-            profile = self.get_profile(profile_name)
-            if profile is None:
-                raise ModelNotFoundError(
-                    f"Routing profile {profile_name!r} not found",
-                    provider_id="routing",
-                )
-            routing_mode = "profile"
-            requested_label = f"profile:{profile_name}"
-            is_explicit = False
-            candidates = self._select_profile_candidates(profile, request)
-            max_retries = profile.max_retries
-        else:
-            # Check if effective_target matches a registered profile name
-            if effective_target in self._profiles:
-                profile = self._profiles[effective_target]
-                routing_mode = "profile"
-                requested_label = f"profile:{effective_target}"
-                is_explicit = False
-                candidates = self._select_profile_candidates(profile, request)
-                max_retries = profile.max_retries
-            else:
-                parsed_target = self._resolver.parse_target(effective_target)
-                is_explicit = parsed_target.is_explicit
-                routing_mode = "explicit" if is_explicit else "model_id"
-                requested_label = effective_target
-                candidates = self._resolver.resolve_candidates(request, target=effective_target)
-                # Explicit deployment requests NEVER failover to another deployment
-                max_retries = 0 if is_explicit else 2
-
-        # Filter out candidates currently in cooldown (unless all are in cooldown)
-        active_candidates: list[CatalogEntry] = []
-        cooldown_candidates: list[CatalogEntry] = []
-
-        for cand in candidates:
-            if self._cooldown.is_in_cooldown(cand.composite_id):
-                cooldown_candidates.append(cand)
-            else:
-                active_candidates.append(cand)
-
-        # If all candidates are in cooldown, raise RoutingExhaustedError
-        candidates_to_try = active_candidates if active_candidates else []
-        if not candidates_to_try:
-            total_duration_ms = (self._clock() - start_time) * 1000.0
-            event = RoutingDecisionEvent(
-                request_id=request_id,
-                routing_mode=routing_mode,
-                requested_target=requested_label,
-                profile_name=profile.name if profile else None,
-                attempts=0,
-                failover_history=[],
-                success=False,
-                latency_ms=total_duration_ms,
-                error_category=ErrorCategory.UNAVAILABLE.value,
-                error_message="All candidate deployments are temporarily in cooldown",
-            )
-            raise RoutingExhaustedError(
-                f"All candidate deployments for {requested_label!r} are currently in cooldown",
-                details={
-                    "cooldown_candidates": [c.composite_id for c in cooldown_candidates],
-                },
-            )
+        (
+            routing_mode,
+            requested_label,
+            profile,
+            is_explicit,
+            max_retries,
+            candidates_to_try,
+        ) = self._prepare_execution(
+            request,
+            target=target,
+            profile_name=profile_name,
+            request_id=request_id,
+            start_time=start_time,
+        )
 
         # Bounded execution loop
         max_attempts = min(len(candidates_to_try), max_retries + 1)
@@ -486,6 +515,252 @@ class RoutingEngine:
 
         raise RoutingExhaustedError(
             f"All candidates exhausted for {requested_label!r}",
+            details={"attempts": attempt_number},
+        )
+
+    async def stream_chat(
+        self,
+        request: ChatCompletionRequest,
+        *,
+        target: str | None = None,
+        profile_name: str | None = None,
+        request_id: str | None = None,
+    ) -> tuple[AsyncIterator[ChatStreamChunk], RoutingDecisionEvent]:
+        """Execute a streaming chat completion with pre-first-token failover only.
+
+        Pulls the first chunk before returning the async iterator so that pre-first-token
+        failures can fail over to eligible backup candidates or raise normalized ProviderError.
+        Once the first chunk is received, subsequent mid-stream errors never switch providers.
+        """
+        start_time = self._clock()
+        failover_history: list[FailoverAttempt] = []
+        stream_req = request if request.stream else request.model_copy(update={"stream": True})
+        (
+            routing_mode,
+            requested_label,
+            profile,
+            is_explicit,
+            max_retries,
+            candidates_to_try,
+        ) = self._prepare_execution(
+            stream_req,
+            target=target,
+            profile_name=profile_name,
+            request_id=request_id,
+            start_time=start_time,
+        )
+
+        max_attempts = min(len(candidates_to_try), max_retries + 1)
+        last_error: ProviderError | None = None
+        attempt_number = 0
+
+        for candidate in candidates_to_try[:max_attempts]:
+            attempt_number += 1
+            attempt_start = self._clock()
+            adapter = self._registry.get(candidate.provider_id)
+            if adapter is None:
+                err = ModelNotFoundError(
+                    f"Provider {candidate.provider_id!r} is not registered",
+                    provider_id=candidate.provider_id,
+                )
+                failover_history.append(
+                    FailoverAttempt(
+                        attempt_number=attempt_number,
+                        composite_id=candidate.composite_id,
+                        provider_id=candidate.provider_id,
+                        model_id=candidate.model_id,
+                        success=False,
+                        error_category=err.category.value,
+                        error_message=err.message,
+                        is_retryable=False,
+                        latency_ms=(self._clock() - attempt_start) * 1000.0,
+                    )
+                )
+                last_error = err
+                break
+
+            if not getattr(adapter, "supports_streaming", False):
+                err_unsup = UnsupportedCapabilityError(
+                    f"Provider {candidate.provider_id!r} does not support streaming",
+                    provider_id=candidate.provider_id,
+                )
+                failover_history.append(
+                    FailoverAttempt(
+                        attempt_number=attempt_number,
+                        composite_id=candidate.composite_id,
+                        provider_id=candidate.provider_id,
+                        model_id=candidate.model_id,
+                        success=False,
+                        error_category=err_unsup.category.value,
+                        error_message=err_unsup.message,
+                        is_retryable=False,
+                        latency_ms=(self._clock() - attempt_start) * 1000.0,
+                    )
+                )
+                last_error = err_unsup
+                if is_explicit or not err_unsup.is_retryable:
+                    break
+                continue
+
+            cand_request = stream_req.model_copy(update={"model": candidate.model_id})
+            ctx = self._catalog.get_provider_context(candidate.provider_id)
+            if profile is not None and profile.timeout_seconds is not None:
+                ctx = ctx.model_copy(update={"timeout_seconds": profile.timeout_seconds})
+
+            raw_iter: AsyncIterator[ChatStreamChunk] | None = None
+            try:
+                raw_iter = adapter.stream_chat(ctx, cand_request)
+                first_chunk = await anext(raw_iter)
+                self._cooldown.record_success(candidate.composite_id)
+                cand_duration = (self._clock() - attempt_start) * 1000.0
+                failover_history.append(
+                    FailoverAttempt(
+                        attempt_number=attempt_number,
+                        composite_id=candidate.composite_id,
+                        provider_id=candidate.provider_id,
+                        model_id=candidate.model_id,
+                        success=True,
+                        latency_ms=cand_duration,
+                    )
+                )
+                event = RoutingDecisionEvent(
+                    request_id=request_id,
+                    routing_mode=routing_mode,
+                    requested_target=requested_label,
+                    profile_name=profile.name if profile else None,
+                    selected_composite_id=candidate.composite_id,
+                    selected_provider_id=candidate.provider_id,
+                    selected_model_id=candidate.model_id,
+                    attempts=attempt_number,
+                    failover_history=failover_history,
+                    success=True,
+                    latency_ms=(self._clock() - start_time) * 1000.0,
+                )
+
+                async def _stream_with_no_post_token_failover(
+                    head: ChatStreamChunk = first_chunk,
+                    tail: AsyncIterator[ChatStreamChunk] = raw_iter,
+                    cand_id: str = candidate.composite_id,
+                    prov_id: str = candidate.provider_id,
+                ) -> AsyncIterator[ChatStreamChunk]:
+                    try:
+                        yield head
+                        async for item in tail:
+                            yield item
+                    except asyncio.CancelledError:
+                        raise
+                    except ProviderError as stream_exc:
+                        self._cooldown.record_failure(cand_id, stream_exc)
+                        logger.warning(
+                            "Mid-stream provider error; no failover after first token",
+                            deployment=cand_id,
+                            category=stream_exc.category.value,
+                            error=stream_exc.message,
+                        )
+                        raise
+                    except Exception as stream_exc:
+                        prov_err = ProviderUnavailableError(
+                            f"Unexpected mid-stream provider error: {stream_exc}",
+                            provider_id=prov_id,
+                        )
+                        self._cooldown.record_failure(cand_id, prov_err)
+                        logger.warning(
+                            "Unexpected mid-stream error; no failover after first token",
+                            deployment=cand_id,
+                            error=str(stream_exc),
+                        )
+                        raise prov_err from stream_exc
+                    finally:
+                        aclose_fn = getattr(tail, "aclose", None)
+                        if aclose_fn is not None:
+                            with contextlib.suppress(Exception):
+                                await aclose_fn()
+
+                return _stream_with_no_post_token_failover(), event
+
+            except asyncio.CancelledError:
+                if raw_iter is not None:
+                    aclose_fn = getattr(raw_iter, "aclose", None)
+                    if aclose_fn is not None:
+                        with contextlib.suppress(Exception):
+                            await aclose_fn()
+                raise
+            except StopAsyncIteration:
+                err_empty = MalformedResponseError(
+                    f"Provider {candidate.provider_id!r} closed stream without chunks",
+                    provider_id=candidate.provider_id,
+                )
+                self._cooldown.record_failure(candidate.composite_id, err_empty)
+                failover_history.append(
+                    FailoverAttempt(
+                        attempt_number=attempt_number,
+                        composite_id=candidate.composite_id,
+                        provider_id=candidate.provider_id,
+                        model_id=candidate.model_id,
+                        success=False,
+                        error_category=err_empty.category.value,
+                        error_message=err_empty.message,
+                        is_retryable=False,
+                        latency_ms=(self._clock() - attempt_start) * 1000.0,
+                    )
+                )
+                last_error = err_empty
+                break
+            except ProviderError as exc:
+                if raw_iter is not None:
+                    aclose_fn = getattr(raw_iter, "aclose", None)
+                    if aclose_fn is not None:
+                        with contextlib.suppress(Exception):
+                            await aclose_fn()
+                self._cooldown.record_failure(candidate.composite_id, exc)
+                failover_history.append(
+                    FailoverAttempt(
+                        attempt_number=attempt_number,
+                        composite_id=candidate.composite_id,
+                        provider_id=candidate.provider_id,
+                        model_id=candidate.model_id,
+                        success=False,
+                        error_category=exc.category.value,
+                        error_message=exc.message,
+                        is_retryable=exc.is_retryable,
+                        latency_ms=(self._clock() - attempt_start) * 1000.0,
+                    )
+                )
+                last_error = exc
+                if is_explicit or not exc.is_retryable:
+                    break
+            except Exception as exc:
+                if raw_iter is not None:
+                    aclose_fn = getattr(raw_iter, "aclose", None)
+                    if aclose_fn is not None:
+                        with contextlib.suppress(Exception):
+                            await aclose_fn()
+                prov_err = ProviderUnavailableError(
+                    f"Unexpected provider streaming error: {exc}",
+                    provider_id=candidate.provider_id,
+                )
+                self._cooldown.record_failure(candidate.composite_id, prov_err)
+                failover_history.append(
+                    FailoverAttempt(
+                        attempt_number=attempt_number,
+                        composite_id=candidate.composite_id,
+                        provider_id=candidate.provider_id,
+                        model_id=candidate.model_id,
+                        success=False,
+                        error_category=prov_err.category.value,
+                        error_message=prov_err.message,
+                        is_retryable=True,
+                        latency_ms=(self._clock() - attempt_start) * 1000.0,
+                    )
+                )
+                last_error = prov_err
+                if is_explicit:
+                    break
+
+        if last_error is not None:
+            raise last_error
+        raise RoutingExhaustedError(
+            f"All streaming candidates exhausted for {requested_label!r}",
             details={"attempts": attempt_number},
         )
 

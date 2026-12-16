@@ -706,3 +706,77 @@ async def test_openai_compatible_against_real_local_fake_http_server():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2.0)
+
+
+@pytest.mark.anyio
+async def test_openai_compatible_stream_chat_sse_and_pre_token_error():
+    """Verify SSE streaming parses chunks + [DONE] and maps HTTP errors before first token."""
+    import json
+
+    ev1 = json.dumps(
+        {
+            "id": "cmpl-1",
+            "model": "gpt-4o-mini",
+            "choices": [{"index": 0, "delta": {"role": "assistant", "content": "Hi "}}],
+        }
+    )
+    ev2 = json.dumps(
+        {
+            "id": "cmpl-1",
+            "model": "gpt-4o-mini",
+            "choices": [{"index": 0, "delta": {"content": "there"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 4, "completion_tokens": 2, "total_tokens": 6},
+        }
+    )
+    sse_body = f"data: {ev1}\n\ndata: {ev2}\n\ndata: [DONE]\n\n".encode()
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/event-stream"},
+            content=sse_body,
+        )
+
+    adapter = OpenAICompatibleAdapter(
+        "test-sse",
+        default_auth=BearerTokenAuth(token="k"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(ok_handler)),
+    )
+    chunks = [
+        c
+        async for c in adapter.stream_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="gpt-4o-mini",
+                messages=[ChatMessage(role="user", content="hi")],
+                stream=True,
+            ),
+        )
+    ]
+    assert len(chunks) == 2
+    assert chunks[0].delta_role == "assistant"
+    assert chunks[0].delta_content == "Hi "
+    assert chunks[1].delta_content == "there"
+    assert chunks[1].finish_reason == "stop"
+    assert chunks[1].usage is not None and chunks[1].usage.total_tokens == 6
+
+    # Pre-first-token 429 error raises RateLimitError
+    def err_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "3"}, json={"error": {"message": "429"}})
+
+    err_adapter = OpenAICompatibleAdapter(
+        "test-sse-429",
+        default_auth=BearerTokenAuth(token="k"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(err_handler)),
+    )
+    with pytest.raises(RateLimitError) as exc_info:
+        async for _ in err_adapter.stream_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="gpt-4o-mini",
+                messages=[ChatMessage(role="user", content="hi")],
+                stream=True,
+            ),
+        ):
+            pass
+    assert exc_info.value.retry_after == 3.0
