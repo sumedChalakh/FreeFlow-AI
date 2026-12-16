@@ -1,8 +1,22 @@
 # Changelog
 
-**Last updated:** 2026-12-16T18:24:01+05:30  
+**Last updated:** 2026-12-16T18:31:06+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T18:31:06+05:30 — Licensing (`OQ-001`) & Hosted Provider Decisions (`OQ-004`)
+
+**Summary:** Added the owner-approved MIT `LICENSE` (`Copyright (c) 2026 Sumed Chalakh`), updated `pyproject.toml`, `README.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, and `docs/RISKS_AND_OPEN_QUESTIONS.md`, and recorded the owner's `OQ-004` decision selecting **Gemini** and **Groq** as the two primary free-tier hosted providers (with **OpenRouter** as an optional third, ~50 free requests/day).
+
+**Changed areas / files:**
+- Created `LICENSE`: MIT License (`Sumed Chalakh`, 2026).
+- Modified `pyproject.toml`, `README.md`, `docs/RISKS_AND_OPEN_QUESTIONS.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Repository now carries an explicit MIT license; Phase 11 blockers `OQ-001` and `OQ-004` are resolved.
+
+**Technical impact:** Unblocks `P11-T2` official-docs verification and manual smoke-test script for Gemini, Groq, and optional OpenRouter.
 
 ---
 

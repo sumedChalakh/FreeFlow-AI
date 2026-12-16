@@ -1,8 +1,8 @@
 # Project status
 
-> **How to resume:** Phase 11 (Foundations and hosted providers) | Last completed: `P11-T0` | Next task: `P11-T1` | Blockers: `OQ-001` (license) and `OQ-004` (choose `[provider A]` and `[provider B]` before `P11-T2`).
+> **How to resume:** Phase 11 (Foundations and hosted providers) | Last completed: `P11-T0` (+ `OQ-001`/`OQ-004`) | Next task: `P11-T1` | Blockers: None for Phase 11 (`ADR-0002` awaits written approval before Phase 18).
 
-**Last updated:** 2026-12-16T18:24:01+05:30  
+**Last updated:** 2026-12-16T18:31:06+05:30  
 **Current milestone:** Phase 11 (`P11-T0`: Documentation reconciliation, baseline gate recording, `ADR-0002` draft, and Router Track plan) verified with 383 passing tests; ruff check, ruff format, and mypy clean (`backend/`, 44 source files).  
 **Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T18:24:01+05:30`
 
@@ -16,8 +16,8 @@
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
 | Tests | 383 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (190 files), `mypy backend` clean (44 source files) |
-| License | Provisional (`OQ-001` open — awaiting owner choice) |
-| Blockers | `OQ-001` (license), `OQ-004` (choose two primary free-tier providers `[provider A]` & `[provider B]` before `P11-T2`) |
+| License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
+| Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
 ---
 
@@ -203,15 +203,13 @@
 - Phase 11 tasks `P11-T1` through `P11-T4` (generic OpenAI-compat verification, two primary hosted free-tier live smoke tests, SSE streaming, optional off-by-default `keyring` credential handling).
 - Phases 12–18 (request events, evaluation dataset & collector, learned router, evaluation report, guardrails, feedback loop, and `ADR-0002` multi-user deployment).
 - Settings dashboard view and runtime routing profile editing.
-- `LICENSE` (`OQ-001` awaiting project owner choice).
 
 ---
 
 ## Current blockers
 
-1. `OQ-001`: Owner license selection (`MIT / Apache-2.0 / none yet`).
-2. `OQ-004`: Owner selection of the two primary free-tier hosted providers (`[provider A]` and `[provider B]`) before `P11-T2` live verification and manual smoke script.
-3. `ADR-0002`: Drafted (`2026-12-16`); Phase 18 cannot begin until written owner approval and host choice.
+1. `ADR-0002`: Drafted (`2026-12-16`); Phase 18 cannot begin until written owner approval and host choice.
+2. `OQ-004` decided (`2026-12-16`): Gemini and Groq chosen as primary two hosted free-tier providers; OpenRouter optional third (~50 free requests/day). Manual smoke script pending in `P11-T2`.
 
 ---
 
@@ -240,8 +238,8 @@ Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 ## Next 1–3 recommended tasks
 
 1. `P11-T1`: Verify/expose generic `openai_compat` adapter (`OpenAICompatibleAdapter`) for configurable custom endpoints with fake-server tests.
-2. Owner fill-in for `OQ-004` (`[provider A]` and `[provider B]`) and `OQ-001` (license).
-3. `P11-T2`: Official docs verification + manual smoke-test script for the two chosen free-tier providers (after `OQ-004`).
+2. `P11-T2`: Official docs verification + manual smoke-test script for Gemini, Groq, and optional OpenRouter.
+3. `P11-T3`: Streaming (SSE) support for `/v1/chat/completions`.
 
 ---
 

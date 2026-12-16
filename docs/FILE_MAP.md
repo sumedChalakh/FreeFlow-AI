@@ -13,6 +13,7 @@ Update this file whenever files or folders are added, removed, moved, or change 
 |---|---|---|
 | `AGENTS.md` | Mandatory agent protocol | This workflow |
 | `README.md` | Comprehensive project overview, architecture, quickstart, API reference, verification | Product overview |
+| `LICENSE` | MIT License (`Copyright (c) 2026 Sumed Chalakh`, `OQ-001`) | Licensing |
 | `PRODUCT.md` | Durable product context for design tooling | Product truth |
 | `Dockerfile` | Multi-stage Python 3.12-slim production container with non-root security and volume mounts | Deploy |
 | `.dockerignore` | Build context ignore rules excluding caches, virtualenvs, credentials, and databases | Deploy |
@@ -137,5 +138,4 @@ Update this file whenever files or folders are added, removed, moved, or change 
 
 ## Intentionally absent
 
-- `LICENSE`: not chosen (`OQ-001`).
 - Separate `frontend/` Node workspace: superseded by zero-CDN HTML/CSS/JS served directly from `backend/dashboard/`.

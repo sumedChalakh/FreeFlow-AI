@@ -7,7 +7,7 @@ name = "freeflow_ai"
 version = "0.1.0"
 description = "Local-first AI gateway backend"
 requires-python = ">=3.12"
-license = {text = "Provisional - license pending"}
+license = {file = "LICENSE"}
 readme = "README.md"
 keywords = ["ai", "gateway", "fastapi"]
 classifiers = [

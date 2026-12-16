@@ -1,8 +1,20 @@
 # Session log
 
-**Last updated:** 2026-12-16T18:24:01+05:30  
+**Last updated:** 2026-12-16T18:31:06+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T18:31:06+05:30 — Record OQ-001 (MIT LICENSE) and OQ-004 (Gemini, Groq, optional OpenRouter)
+
+- **Start:** 2026-12-16T18:29:29+05:30
+- **End:** 2026-12-16T18:31:06+05:30
+- **Objective:** Apply owner decisions on `OQ-001` (MIT License) and `OQ-004` (Gemini + Groq primary, OpenRouter optional third) before executing `P11-T1` and `P11-T2`.
+- **Changes:**
+  - Created `LICENSE` (MIT, `Copyright (c) 2026 Sumed Chalakh`).
+  - Updated `pyproject.toml` (`license = {file = "LICENSE"}`), `README.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/RISKS_AND_OPEN_QUESTIONS.md`, `docs/CHANGELOG.md`, and `docs/SESSION_LOG.md`.
+- **Next Action:** Execute `P11-T1` (reuse `backend/providers/openai_compatible.py`, add only missing configurable generic OpenAI-compat support + fake HTTP server tests), then `P11-T2` (Gemini, Groq, optional OpenRouter docs & manual smoke script).
 
 ---
 

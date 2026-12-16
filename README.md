@@ -20,7 +20,7 @@ It is designed to give developers, IDEs, and local tools a unified, resilient lo
 | **Frontend** | Dark-first Operator Dashboard served at `/dashboard` (Overview, Providers, Catalog, Profiles, Diagnostics; HTML/CSS/JS, zero external CDNs) |
 | **Packaging & CI** | Production `Dockerfile` (non-root, volume persistence), `.dockerignore`, GitHub Actions multi-OS CI matrix (`ubuntu-latest`, `windows-latest`) |
 | **Tests** | 383 passed (`pytest`); Ruff lint clean, Ruff format clean (190 files), Mypy clean (`backend/`, 44 source files) |
-| **License** | **Provisional — pending project owner decision (OQ-001).** Do not assume an open-source license. |
+| **License** | MIT ([`LICENSE`](LICENSE), owner-approved `2026-12-16`, `OQ-001`) |
 
 Authoritative live status: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
 
@@ -261,7 +261,6 @@ Automated testing is configured via GitHub Actions ([`.github/workflows/ci.yml`]
 
 ---
 
-## Licensing Notice
+## License
 
-**Status: Provisional — License Pending (OQ-001).**  
-No open-source license has been selected or applied. All rights are reserved by the project owner. Do not copy, distribute, or assume an open-source license until an official license file is approved and committed by the owner.
+Licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 Sumed Chalakh`, approved by project owner on `2026-12-16` under `OQ-001`).
