@@ -46,6 +46,7 @@
   const navLinkCatalog = document.getElementById('nav-link-catalog');
   const navLinkProfiles = document.getElementById('nav-link-profiles');
   const navLinkDiagnostics = document.getElementById('nav-link-diagnostics');
+  const navLinkEvents = document.getElementById('nav-link-events');
 
   // View Panels
   const overviewView = document.getElementById('overview-view');
@@ -53,6 +54,7 @@
   const catalogView = document.getElementById('catalog-view');
   const profilesView = document.getElementById('profiles-view');
   const diagnosticsView = document.getElementById('diagnostics-view');
+  const eventsView = document.getElementById('events-view');
 
   // Catalog View Elements & State
   let cachedCatalog = [];
@@ -86,6 +88,30 @@
   const diagnosticsContentContainer = document.getElementById('diagnostics-content-container');
   const diagnosticsErrorAlert = document.getElementById('diagnostics-error-alert');
   const diagnosticsDegradedAlert = document.getElementById('diagnostics-degraded-alert');
+
+  // Usage & Events View Elements & State
+  let cachedEventsResponse = null;
+  let isFetchingEvents = false;
+  let eventsOffset = 0;
+  const eventsLimit = 25;
+  const refreshEventsBtn = document.getElementById('refresh-events-btn');
+  const refreshEventsIcon = document.getElementById('refresh-events-icon');
+  const eventsModelFilter = document.getElementById('events-model-filter');
+  const eventsOutcomeFilter = document.getElementById('events-outcome-filter');
+  const eventsStrategyFilter = document.getElementById('events-strategy-filter');
+  const eventsErrorAlert = document.getElementById('events-error-alert');
+  const eventsSummaryStrip = document.getElementById('events-summary-strip');
+  const eventsSummaryTotal = document.getElementById('events-summary-total');
+  const eventsSummarySuccess = document.getElementById('events-summary-success');
+  const eventsSummaryCost = document.getElementById('events-summary-cost');
+  const eventsSummaryUnknownNote = document.getElementById('events-summary-unknown-note');
+  const eventsTableWrapper = document.getElementById('events-table-wrapper');
+  const eventsTableBody = document.getElementById('events-table-body');
+  const eventsPagination = document.getElementById('events-pagination');
+  const eventsPageInfo = document.getElementById('events-page-info');
+  const eventsPrevBtn = document.getElementById('events-prev-btn');
+  const eventsNextBtn = document.getElementById('events-next-btn');
+  const eventsEmptyState = document.getElementById('events-empty-state');
 
   // Overview View Elements
   const degradedBanner = document.getElementById('degraded-banner');
@@ -131,7 +157,7 @@
   }
 
   /**
-   * Switch between Views ('overview', 'providers', 'catalog', 'profiles', 'diagnostics')
+   * Switch between Views ('overview', 'providers', 'catalog', 'profiles', 'diagnostics', 'events')
    */
   function switchView(viewName) {
     let targetView = 'overview';
@@ -139,6 +165,7 @@
     else if (viewName === 'catalog') targetView = 'catalog';
     else if (viewName === 'profiles' || viewName === 'routing') targetView = 'profiles';
     else if (viewName === 'diagnostics') targetView = 'diagnostics';
+    else if (viewName === 'events' || viewName === 'usage') targetView = 'events';
 
     // Prevent redundant rendering when already on target view and hash is synchronized
     if (currentView === targetView && window.location.hash === '#' + targetView) {
@@ -147,7 +174,7 @@
     currentView = targetView;
 
     // Reset all navigation link active states
-    [navLinkOverview, navLinkProviders, navLinkCatalog, navLinkProfiles, navLinkDiagnostics].forEach(link => {
+    [navLinkOverview, navLinkProviders, navLinkCatalog, navLinkProfiles, navLinkDiagnostics, navLinkEvents].forEach(link => {
       if (link) {
         link.classList.remove('active');
         link.removeAttribute('aria-current');
@@ -160,6 +187,7 @@
     if (catalogView) catalogView.style.display = 'none';
     if (profilesView) profilesView.style.display = 'none';
     if (diagnosticsView) diagnosticsView.style.display = 'none';
+    if (eventsView) eventsView.style.display = 'none';
 
     if (targetView === 'providers') {
       if (navLinkProviders) {
@@ -209,6 +237,19 @@
       } else if (cachedDiagnostics) {
         renderDiagnostics();
       }
+    } else if (targetView === 'events') {
+      if (navLinkEvents) {
+        navLinkEvents.classList.add('active');
+        navLinkEvents.setAttribute('aria-current', 'page');
+      }
+      pageTitle.textContent = 'Usage & Events';
+      if (eventsView) eventsView.style.display = 'block';
+
+      if (apiToken && !isFetchingEvents) {
+        fetchEventsData();
+      } else if (cachedEventsResponse) {
+        renderEvents();
+      }
     } else {
       if (navLinkOverview) {
         navLinkOverview.classList.add('active');
@@ -236,6 +277,7 @@
       if (refreshCatalogBtn) refreshCatalogBtn.disabled = false;
       if (refreshProfilesBtn) refreshProfilesBtn.disabled = false;
       if (refreshDiagnosticsBtn) refreshDiagnosticsBtn.disabled = false;
+      if (refreshEventsBtn) refreshEventsBtn.disabled = false;
     } else {
       authPanel.style.display = 'flex';
       dashboardContent.style.display = 'none';
@@ -245,6 +287,7 @@
       if (refreshCatalogBtn) refreshCatalogBtn.disabled = true;
       if (refreshProfilesBtn) refreshProfilesBtn.disabled = true;
       if (refreshDiagnosticsBtn) refreshDiagnosticsBtn.disabled = true;
+      if (refreshEventsBtn) refreshEventsBtn.disabled = true;
       setStatus('unknown', 'Disconnected');
     }
   }
@@ -258,6 +301,8 @@
     cachedCatalog = [];
     cachedProfiles = [];
     cachedDiagnostics = null;
+    cachedEventsResponse = null;
+    eventsOffset = 0;
     selectedCatalogProvider = '';
     providerProbeResults.clear();
     activeProbes.clear();
@@ -283,6 +328,10 @@
     if (diagnosticsDegradedAlert) {
       diagnosticsDegradedAlert.style.display = 'none';
       diagnosticsDegradedAlert.textContent = '';
+    }
+    if (eventsErrorAlert) {
+      eventsErrorAlert.style.display = 'none';
+      eventsErrorAlert.textContent = '';
     }
     updateAuthState(false);
   }
@@ -313,9 +362,9 @@
       apiTokenInput.value = ''; // Clean input field from DOM
       // Check current hash for initial view
       const hash = window.location.hash.replace(/^#/, '');
-      const validViews = ['providers', 'catalog', 'profiles', 'routing', 'diagnostics'];
+      const validViews = ['providers', 'catalog', 'profiles', 'routing', 'diagnostics', 'events', 'usage'];
       const targetHash = validViews.includes(hash)
-        ? (hash === 'routing' ? 'profiles' : hash)
+        ? (hash === 'routing' ? 'profiles' : (hash === 'usage' ? 'events' : hash))
         : 'overview';
       switchView(targetHash);
     } else {
@@ -376,6 +425,8 @@
         await fetchProfilesData();
       } else if (currentView === 'diagnostics' && apiToken) {
         await fetchDiagnosticsData();
+      } else if (currentView === 'events' && apiToken) {
+        await fetchEventsData();
       }
 
       lastFetchTimestamp = new Date();
@@ -1990,6 +2041,193 @@
     diagnosticsContentContainer.appendChild(secWarn);
   }
 
+  /**
+   * Fetch paginated metadata-only request events from /api/events
+   */
+  async function fetchEventsData() {
+    if (!apiToken || isFetchingEvents) return false;
+
+    isFetchingEvents = true;
+    if (eventsErrorAlert) {
+      eventsErrorAlert.style.display = 'none';
+      eventsErrorAlert.textContent = '';
+    }
+    if (refreshEventsBtn) refreshEventsBtn.disabled = true;
+    if (refreshEventsIcon) refreshEventsIcon.classList.add('spin');
+
+    try {
+      const params = new URLSearchParams({
+        limit: String(eventsLimit),
+        offset: String(eventsOffset),
+      });
+      if (eventsModelFilter && eventsModelFilter.value.trim()) {
+        params.set('model', eventsModelFilter.value.trim());
+      }
+      if (eventsOutcomeFilter && eventsOutcomeFilter.value) {
+        params.set('outcome_category', eventsOutcomeFilter.value);
+      }
+      if (eventsStrategyFilter && eventsStrategyFilter.value) {
+        params.set('routing_strategy', eventsStrategyFilter.value);
+      }
+
+      const res = await fetch(`/api/events?${params.toString()}`, {
+        headers: {
+          'Authorization': `Bearer ${apiToken}`,
+          'Accept': 'application/json',
+        },
+      });
+
+      if (res.status === 401) {
+        disconnect();
+        authError.textContent = 'Authentication failed: Invalid or expired API token.';
+        authError.style.display = 'flex';
+        setStatus('unavailable', 'Unauthorized');
+        return false;
+      }
+
+      if (!res.ok) {
+        throw new Error(`Failed to load request events (HTTP ${res.status})`);
+      }
+
+      cachedEventsResponse = await res.json();
+      renderEvents();
+      return true;
+    } catch (err) {
+      console.error('Failed to load request events:', err);
+      if (eventsErrorAlert) {
+        eventsErrorAlert.textContent = 'Failed to load request events. Please check gateway connectivity.';
+        eventsErrorAlert.style.display = 'block';
+      }
+      return false;
+    } finally {
+      isFetchingEvents = false;
+      if (refreshEventsBtn && apiToken) refreshEventsBtn.disabled = false;
+      if (refreshEventsIcon) refreshEventsIcon.classList.remove('spin');
+    }
+  }
+
+  /**
+   * Render metadata-only request events table, summary strip, and pagination
+   */
+  function renderEvents() {
+    if (!eventsTableBody || !cachedEventsResponse) return;
+
+    const payload = cachedEventsResponse;
+    const rows = Array.isArray(payload.data) ? payload.data : [];
+    const total = typeof payload.total === 'number' ? payload.total : 0;
+    const summary = payload.summary || {
+      total_events: 0,
+      success_count: 0,
+      known_simulated_cost_usd: 0,
+      unknown_cost_count: 0,
+    };
+
+    if (eventsSummaryStrip) {
+      eventsSummaryStrip.style.display = 'grid';
+      if (eventsSummaryTotal) eventsSummaryTotal.textContent = String(summary.total_events);
+      if (eventsSummarySuccess) eventsSummarySuccess.textContent = String(summary.success_count);
+      if (eventsSummaryCost) {
+        const knownCount = summary.total_events - summary.unknown_cost_count;
+        eventsSummaryCost.textContent = knownCount > 0
+          ? `$${Number(summary.known_simulated_cost_usd).toFixed(6)}`
+          : 'Unknown';
+      }
+      if (eventsSummaryUnknownNote) {
+        eventsSummaryUnknownNote.textContent = summary.unknown_cost_count > 0
+          ? `${summary.unknown_cost_count} event(s) with unknown price or token count`
+          : 'Published API rates (no prompt text recorded)';
+      }
+    }
+
+    eventsTableBody.textContent = '';
+
+    if (rows.length === 0) {
+      if (eventsTableWrapper) eventsTableWrapper.style.display = 'none';
+      if (eventsPagination) eventsPagination.style.display = 'none';
+      if (eventsEmptyState) eventsEmptyState.style.display = 'block';
+      return;
+    }
+
+    if (eventsEmptyState) eventsEmptyState.style.display = 'none';
+    if (eventsTableWrapper) eventsTableWrapper.style.display = 'block';
+
+    rows.forEach((ev) => {
+      const tr = document.createElement('tr');
+
+      const tdTime = document.createElement('td');
+      tdTime.className = 'table-code tabular-num';
+      tdTime.textContent = ev.timestamp || 'Unknown';
+      tr.appendChild(tdTime);
+
+      const tdModel = document.createElement('td');
+      tdModel.className = 'table-code';
+      tdModel.textContent = ev.chosen_model || 'Unresolved';
+      tr.appendChild(tdModel);
+
+      const tdStrategy = document.createElement('td');
+      tdStrategy.textContent = ev.routing_strategy || 'Unknown';
+      tr.appendChild(tdStrategy);
+
+      const tdLatency = document.createElement('td');
+      tdLatency.className = 'tabular-num';
+      tdLatency.textContent = typeof ev.latency_ms === 'number'
+        ? `${ev.latency_ms.toFixed(1)} ms`
+        : 'Unknown';
+      tr.appendChild(tdLatency);
+
+      const tdTokens = document.createElement('td');
+      tdTokens.className = 'tabular-num';
+      if (ev.input_tokens !== null && ev.input_tokens !== undefined &&
+          ev.output_tokens !== null && ev.output_tokens !== undefined) {
+        tdTokens.textContent = `${ev.input_tokens} / ${ev.output_tokens}`;
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'badge badge-neutral';
+        badge.textContent = 'Unknown';
+        tdTokens.appendChild(badge);
+      }
+      tr.appendChild(tdTokens);
+
+      const tdCost = document.createElement('td');
+      tdCost.className = 'tabular-num';
+      if (ev.simulated_cost_usd !== null && ev.simulated_cost_usd !== undefined) {
+        tdCost.textContent = `$${Number(ev.simulated_cost_usd).toFixed(6)}`;
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'badge badge-neutral';
+        badge.textContent = 'Unknown';
+        tdCost.appendChild(badge);
+      }
+      tr.appendChild(tdCost);
+
+      const tdOutcome = document.createElement('td');
+      const outcomeBadge = document.createElement('span');
+      const isOk = ev.outcome_category === 'success';
+      outcomeBadge.className = isOk ? 'badge badge-success' : 'badge badge-error';
+      outcomeBadge.textContent = ev.outcome_category || 'error';
+      tdOutcome.appendChild(outcomeBadge);
+      tr.appendChild(tdOutcome);
+
+      const tdRetries = document.createElement('td');
+      tdRetries.className = 'tabular-num';
+      tdRetries.textContent = String(ev.retry_count ?? 0);
+      tr.appendChild(tdRetries);
+
+      eventsTableBody.appendChild(tr);
+    });
+
+    if (eventsPagination) {
+      eventsPagination.style.display = 'flex';
+      const startRow = eventsOffset + 1;
+      const endRow = Math.min(eventsOffset + rows.length, total);
+      if (eventsPageInfo) {
+        eventsPageInfo.textContent = `Showing ${startRow}-${endRow} of ${total}`;
+      }
+      if (eventsPrevBtn) eventsPrevBtn.disabled = eventsOffset <= 0;
+      if (eventsNextBtn) eventsNextBtn.disabled = eventsOffset + rows.length >= total;
+    }
+  }
+
   // Event Listeners — Auth
   authForm.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -2040,6 +2278,51 @@
     });
   }
 
+  if (refreshEventsBtn) {
+    refreshEventsBtn.addEventListener('click', function () {
+      fetchEventsData();
+    });
+  }
+
+  if (eventsModelFilter) {
+    eventsModelFilter.addEventListener('change', function () {
+      eventsOffset = 0;
+      fetchEventsData();
+    });
+  }
+
+  if (eventsOutcomeFilter) {
+    eventsOutcomeFilter.addEventListener('change', function () {
+      eventsOffset = 0;
+      fetchEventsData();
+    });
+  }
+
+  if (eventsStrategyFilter) {
+    eventsStrategyFilter.addEventListener('change', function () {
+      eventsOffset = 0;
+      fetchEventsData();
+    });
+  }
+
+  if (eventsPrevBtn) {
+    eventsPrevBtn.addEventListener('click', function () {
+      if (eventsOffset > 0) {
+        eventsOffset = Math.max(0, eventsOffset - eventsLimit);
+        fetchEventsData();
+      }
+    });
+  }
+
+  if (eventsNextBtn) {
+    eventsNextBtn.addEventListener('click', function () {
+      if (cachedEventsResponse && eventsOffset + eventsLimit < cachedEventsResponse.total) {
+        eventsOffset += eventsLimit;
+        fetchEventsData();
+      }
+    });
+  }
+
   if (catalogProviderFilter) {
     catalogProviderFilter.addEventListener('change', function () {
       selectedCatalogProvider = catalogProviderFilter.value;
@@ -2084,11 +2367,18 @@
     });
   }
 
+  if (navLinkEvents) {
+    navLinkEvents.addEventListener('click', function (e) {
+      e.preventDefault();
+      switchView('events');
+    });
+  }
+
   window.addEventListener('hashchange', function () {
     const hash = window.location.hash.replace(/^#/, '');
-    const validViews = ['providers', 'catalog', 'profiles', 'routing', 'diagnostics'];
+    const validViews = ['providers', 'catalog', 'profiles', 'routing', 'diagnostics', 'events', 'usage'];
     const targetHash = validViews.includes(hash)
-      ? (hash === 'routing' ? 'profiles' : hash)
+      ? (hash === 'routing' ? 'profiles' : (hash === 'usage' ? 'events' : hash))
       : 'overview';
     switchView(targetHash);
   });

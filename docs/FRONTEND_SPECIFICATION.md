@@ -1,7 +1,7 @@
 # Frontend specification
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Status:** Operator Web Dashboard implemented in `backend/dashboard/` (zero-CDN HTML/CSS/JS served at `/dashboard`; `tests/test_dashboard.py` passing). Router Track UI additions (Usage & Events, Router decision explanation, Blocked requests, Drift monitor) are planned in Phases 12–17.
+**Last updated:** 2026-12-16T19:09:54+05:30  
+**Status:** Operator Web Dashboard implemented in `backend/dashboard/` (zero-CDN HTML/CSS/JS served at `/dashboard`; `tests/test_dashboard.py` passing), including Usage & Events (`#events`). Router Track UI additions (Router decision explanation, Blocked requests, Drift monitor) are planned in Phases 14–17.
 
 ---
 
@@ -14,7 +14,7 @@
 | Model Catalog (`#catalog`) | **Implemented** (filterable cards, `is_curated` / `is_stale` badges, manual refresh) |
 | Routing Profiles (`#profiles`) | **Implemented** (read-only priority sequence & constraints) |
 | Diagnostics (`#diagnostics`) | **Implemented** (WAL/degraded mode, counts, warnings) |
-| Usage & Events | Planned (`P12-T3`) |
+| Usage & Events (`#events`) | **Implemented** (filterable paginated metadata table, simulated cost at published prices, `Unknown` badges when null) |
 | Router decision explanation | Planned (`P14-T5`) |
 | Guardrail blocked requests view | Planned (`P16-T5`) |
 | Drift monitoring view | Planned (`P17-T3`) |

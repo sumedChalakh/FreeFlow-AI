@@ -1,7 +1,7 @@
 # API specification
 
-**Last updated:** 2026-12-16T18:45:45+05:30  
-**Status:** Core OpenAI-compatible endpoints (`GET /v1/models`, `POST /v1/chat/completions` with JSON and `stream=true` SSE), health (`GET /health`), and authenticated management API endpoints (`/api/*`) implemented and verified. Dashboard web frontend implemented in `backend/dashboard/`.
+**Last updated:** 2026-12-16T19:09:54+05:30  
+**Status:** Core OpenAI-compatible endpoints (`GET /v1/models`, `POST /v1/chat/completions` with JSON and `stream=true` SSE), health (`GET /health`), and authenticated management API endpoints (`/api/*`, including `GET /api/events`) implemented and verified. Dashboard web frontend implemented in `backend/dashboard/`.
 
 Base URL (default): `http://127.0.0.1:8000` (configured via `FREEFLOW_API_HOST` and `FREEFLOW_API_PORT`)  
 Default bind: loopback only (`127.0.0.1`).
@@ -267,6 +267,50 @@ Returns sanitized gateway health, persistence status, and counts. Detects whethe
 }
 ```
 
+### 7. `GET /api/events`
+
+Returns paginated metadata-only `request_events` records alongside aggregate counts and simulated cost summary. **Never contains prompt, message, or response text.**
+
+**Query Parameters:**
+- `model` (optional string): exact `chosen_model` match.
+- `outcome_category` (optional string): e.g., `success`, `rate_limit`, `timeout`, `unavailable`, `auth`, `invalid_request`, `error`.
+- `routing_strategy` (optional string): e.g., `default`, `explicit`, `stream`, `routing`.
+- `limit` (integer, `1..200`, default `50`).
+- `offset` (integer, `>= 0`, default `0`).
+
+**Response (200 OK):**
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "timestamp": "2026-12-16T19:05:00+05:30",
+      "request_id": "req_123",
+      "chosen_model": "gemini:gemini-2.5-flash-lite",
+      "chosen_provider": "gemini",
+      "candidate_list": ["gemini:gemini-2.5-flash-lite"],
+      "routing_strategy": "default",
+      "latency_ms": 42.1,
+      "input_tokens": 1000,
+      "output_tokens": 500,
+      "outcome_category": "success",
+      "retry_count": 0,
+      "simulated_cost_usd": 0.0003
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "summary": {
+    "total_events": 1,
+    "success_count": 1,
+    "known_simulated_cost_usd": 0.0003,
+    "unknown_cost_count": 0,
+    "cost_label": "Simulated cost at published prices"
+  }
+}
+```
+
 ---
 
 ## Status codes (summary)
@@ -296,4 +340,4 @@ Returns sanitized gateway health, persistence status, and counts. Detects whethe
 
 ## Verification Status
 
-All `/v1` endpoints (`/v1/models`, `/v1/chat/completions`), `/health`, `/dashboard`, and `/api` management endpoints (`/api/providers`, `/api/providers/{provider_id}/test`, `/api/catalog`, `/api/catalog/refresh`, `/api/profiles`, `/api/diagnostics`) are implemented and covered by the 383-test suite (`uv run pytest`).
+All `/v1` endpoints (`/v1/models`, `/v1/chat/completions`), `/health`, `/dashboard`, and `/api` management endpoints (`/api/providers`, `/api/providers/{provider_id}/test`, `/api/catalog`, `/api/catalog/refresh`, `/api/profiles`, `/api/diagnostics`, `/api/events`) are implemented and covered by the 408-test suite (`uv run pytest`).

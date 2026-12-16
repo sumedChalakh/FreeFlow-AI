@@ -22,7 +22,7 @@ import backend.main as main_module
 from backend.catalog.service import ModelCatalog
 from backend.config import Settings
 from backend.db.connection import DatabaseManager
-from backend.db.repositories import CatalogRepository
+from backend.db.repositories import CatalogRepository, RequestEventRecord, RequestEventRepository
 from backend.main import app
 from backend.management.routes import clear_provider_test_results
 from backend.providers.base import (
@@ -894,4 +894,115 @@ def test_all_six_providers_operational_metadata_with_factory(tmp_path, monkeypat
         app.state.catalog_repo = orig_repo
         main_module.settings = orig_settings
         clear_provider_test_results()
+        db_mgr.close()
+
+
+def test_get_events_auth_filtering_pagination_and_unknown_cost(tmp_path: Path) -> None:
+    """Verify GET /api/events enforces auth, filters, paginates, and stays metadata-only."""
+    unauth = TestClient(app)
+    assert unauth.get("/api/events").status_code == status.HTTP_401_UNAUTHORIZED
+
+    db_mgr = DatabaseManager(db_path=str(tmp_path / "events_mgmt.db"))
+    db_mgr.initialize()
+    repo = RequestEventRepository(db_mgr)
+    repo.save_event(
+        RequestEventRecord(
+            id="e1",
+            timestamp="2026-12-16T19:00:01+05:30",
+            request_id="r1",
+            chosen_model="gemini:gemini-2.5-flash-lite",
+            chosen_provider="gemini",
+            candidate_list=["gemini:gemini-2.5-flash-lite"],
+            routing_strategy="default",
+            latency_ms=42.0,
+            input_tokens=1000,
+            output_tokens=500,
+            outcome_category="success",
+            retry_count=0,
+            simulated_cost_usd=0.0003,
+        )
+    )
+    repo.save_event(
+        RequestEventRecord(
+            id="e2",
+            timestamp="2026-12-16T19:00:02+05:30",
+            request_id="r2",
+            chosen_model="groq:llama-3.1-8b-instant",
+            chosen_provider="groq",
+            candidate_list=["groq:llama-3.1-8b-instant"],
+            routing_strategy="explicit",
+            latency_ms=15.0,
+            input_tokens=None,
+            output_tokens=None,
+            outcome_category="rate_limit",
+            retry_count=1,
+            simulated_cost_usd=None,
+        )
+    )
+    repo.save_event(
+        RequestEventRecord(
+            id="e3",
+            timestamp="2026-12-16T19:00:03+05:30",
+            request_id="r3",
+            chosen_model="gemini:gemini-2.5-flash-lite",
+            chosen_provider="gemini",
+            candidate_list=["gemini:gemini-2.5-flash-lite"],
+            routing_strategy="default",
+            latency_ms=30.0,
+            input_tokens=2000,
+            output_tokens=1000,
+            outcome_category="success",
+            retry_count=0,
+            simulated_cost_usd=0.0006,
+        )
+    )
+
+    orig_event_repo = getattr(app.state, "event_repo", None)
+    orig_settings = main_module.settings
+    main_module.settings = Settings(api_token=TEST_MANAGEMENT_TOKEN)
+    app.state.event_repo = repo
+
+    try:
+        headers = {"Authorization": f"Bearer {TEST_MANAGEMENT_TOKEN}"}
+        client = TestClient(app)
+
+        res = client.get("/api/events?limit=2&offset=0", headers=headers)
+        assert res.status_code == status.HTTP_200_OK
+        body = res.json()
+        assert body["total"] == 3
+        assert body["limit"] == 2
+        assert body["offset"] == 0
+        assert [row["id"] for row in body["data"]] == ["e3", "e2"]
+        assert body["summary"]["total_events"] == 3
+        assert body["summary"]["success_count"] == 2
+        assert body["summary"]["unknown_cost_count"] == 1
+        assert body["summary"]["known_simulated_cost_usd"] == pytest.approx(0.0009)
+        assert body["summary"]["cost_label"] == "Simulated cost at published prices"
+
+        for row in body["data"]:
+            assert "prompt" not in row
+            assert "response" not in row
+            assert "messages" not in row
+
+        # Filter by outcome_category
+        res_rl = client.get("/api/events?outcome_category=rate_limit", headers=headers)
+        assert res_rl.status_code == status.HTTP_200_OK
+        rl_body = res_rl.json()
+        assert rl_body["total"] == 1
+        assert rl_body["data"][0]["id"] == "e2"
+        assert rl_body["data"][0]["input_tokens"] is None
+        assert rl_body["data"][0]["simulated_cost_usd"] is None
+
+        # Filter by model + pagination offset=1
+        res_mod = client.get(
+            "/api/events?model=gemini:gemini-2.5-flash-lite&limit=1&offset=1",
+            headers=headers,
+        )
+        assert res_mod.status_code == status.HTTP_200_OK
+        mod_body = res_mod.json()
+        assert mod_body["total"] == 2
+        assert [row["id"] for row in mod_body["data"]] == ["e1"]
+    finally:
+        app.state.event_repo = orig_event_repo
+        main_module.settings = orig_settings
         db_mgr.close()

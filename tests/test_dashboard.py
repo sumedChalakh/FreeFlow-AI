@@ -1025,3 +1025,34 @@ def test_dashboard_js_disabled_and_loading_states(client):
     assert "Testing..." in js_text
     assert "activeProbes" in js_text
     assert "isRefreshingCatalog" in js_text
+
+
+def test_dashboard_usage_and_events_view_present(client) -> None:
+    """Dashboard HTML and JS wire the Usage & Events view cleanly with safe DOM APIs."""
+    res_html = client.get("/dashboard")
+    assert res_html.status_code == status.HTTP_200_OK
+    html = res_html.text
+
+    assert 'id="nav-link-events"' in html
+    assert "Usage &amp; Events" in html
+    assert 'id="events-view"' in html
+    assert 'id="events-model-filter"' in html
+    assert 'id="events-outcome-filter"' in html
+    assert 'id="events-strategy-filter"' in html
+    assert 'id="events-summary-strip"' in html
+    assert 'id="events-table"' in html
+    assert 'id="events-prev-btn"' in html
+    assert 'id="events-next-btn"' in html
+    assert 'id="events-empty-state"' in html
+    assert "Simulated Cost at Published Prices" in html
+
+    res_js = client.get("/dashboard/static/dashboard.js")
+    assert res_js.status_code == status.HTTP_200_OK
+    js_text = res_js.text
+
+    assert "/api/events?" in js_text
+    assert "fetchEventsData" in js_text
+    assert "renderEvents" in js_text
+    assert "'Unknown'" in js_text
+    assert "eventsTableBody.textContent = '';" in js_text
+    assert "eventsTableBody.innerHTML" not in js_text

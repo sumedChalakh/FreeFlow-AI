@@ -1,8 +1,24 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:04:42+05:30  
+**Last updated:** 2026-12-16T19:09:54+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:09:54+05:30 — Phase 12 (`P12-T3`): `GET /api/events` & Usage & Events Dashboard Page
+
+**Summary:** Added authenticated `GET /api/events` (filtering by `model`, `outcome_category`, and `routing_strategy`, plus `limit`/`offset` pagination and aggregate simulated-cost summary) and built the "Usage & Events" (`#events`) view in `backend/dashboard/` using only real API data, safe DOM construction, tabular numerals, explicit `Unknown` badges for missing tokens/prices, and clear `"Simulated Cost at Published Prices"` labels.
+
+**Changed areas / files:**
+- Modified `backend/management/models.py`, `backend/management/routes.py`: Added `RequestEventItem`, `RequestEventSummary`, `RequestEventListResponse`, and `GET /api/events`.
+- Modified `backend/dashboard/templates/dashboard.html`, `backend/dashboard/static/dashboard.css`, `backend/dashboard/static/dashboard.js`: Added `#nav-link-events` and `#events-view` with filters, summary strip, paginated metadata table, and empty/error states guided by `impeccable`.
+- Modified `tests/test_management_api.py`, `tests/test_dashboard.py`: Added integration tests for `/api/events` auth/filtering/pagination and dashboard Usage & Events rendering.
+- Updated `docs/API_SPECIFICATION.md`, `docs/FRONTEND_SPECIFICATION.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can inspect metadata-only request history, filter by model/outcome/strategy, page through events, and view simulated cost at published prices inside the local dashboard.
+
+**Technical impact:** Completes Phase 12 API and UI visibility; zero prompt/response fields exposed or stored.
 
 ---
 

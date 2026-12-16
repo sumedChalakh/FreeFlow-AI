@@ -5,7 +5,7 @@ model catalog browsing and refreshing, routing profile inspection, and gateway d
 Never exposes raw credentials, tokens, or sensitive prompt contents.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProviderItem(BaseModel):
@@ -209,3 +209,55 @@ class GatewayDiagnosticsResponse(BaseModel):
         ..., description="Count of models marked stale awaiting refresh"
     )
     routing_profiles_count: int = Field(..., description="Total count of active routing profiles")
+
+
+class RequestEventItem(BaseModel):
+    """Metadata-only request event view (never contains prompt or response text)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(..., description="Unique event ID")
+    timestamp: str = Field(..., description="ISO 8601 event timestamp")
+    request_id: str | None = Field(default=None, description="Correlated request identifier")
+    chosen_model: str | None = Field(
+        default=None, description="Chosen model composite ID or target"
+    )
+    chosen_provider: str | None = Field(default=None, description="Chosen provider identifier")
+    candidate_list: list[str] = Field(
+        default_factory=list, description="Ordered candidates considered"
+    )
+    routing_strategy: str = Field(..., description="Routing mode or profile used")
+    latency_ms: float = Field(..., description="Measured request latency in milliseconds")
+    input_tokens: int | None = Field(default=None, description="Prompt tokens, or None if unknown")
+    output_tokens: int | None = Field(
+        default=None, description="Completion tokens, or None if unknown"
+    )
+    outcome_category: str = Field(..., description="Normalized request outcome category")
+    retry_count: int = Field(default=0, ge=0, description="Retry attempts beyond first try")
+    simulated_cost_usd: float | None = Field(
+        default=None,
+        description="Simulated cost at published prices in USD, or None if unknown",
+    )
+
+
+class RequestEventSummary(BaseModel):
+    """Aggregate summary across persisted metadata-only request events."""
+
+    total_events: int = Field(default=0, ge=0)
+    success_count: int = Field(default=0, ge=0)
+    known_simulated_cost_usd: float = Field(default=0.0, ge=0.0)
+    unknown_cost_count: int = Field(default=0, ge=0)
+    cost_label: str = Field(
+        default="Simulated cost at published prices",
+        description="Explicit disclosure that simulated cost uses published API token rates",
+    )
+
+
+class RequestEventListResponse(BaseModel):
+    """Paginated metadata-only request events response."""
+
+    data: list[RequestEventItem] = Field(default_factory=list)
+    total: int = Field(..., ge=0, description="Total matching events before pagination")
+    limit: int = Field(..., ge=1, description="Page size applied")
+    offset: int = Field(..., ge=0, description="Pagination offset applied")
+    summary: RequestEventSummary = Field(..., description="Overall event summary")

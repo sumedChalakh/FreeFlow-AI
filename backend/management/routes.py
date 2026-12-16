@@ -9,15 +9,17 @@ import re
 import time
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 
 from backend.api.deps import (
     get_catalog,
+    get_event_repo,
     get_provider_registry,
     get_routing_engine,
     verify_token,
 )
 from backend.catalog.service import ModelCatalog
+from backend.db import RequestEventRepository
 from backend.logger import logger
 from backend.providers.registry import ProviderRegistry
 from backend.routing.engine import RoutingEngine
@@ -35,6 +37,9 @@ from .models import (
     ProviderListResponse,
     ProviderRefreshSummary,
     ProviderTestResponse,
+    RequestEventItem,
+    RequestEventListResponse,
+    RequestEventSummary,
     RoutingProfileItem,
 )
 
@@ -472,4 +477,69 @@ async def get_diagnostics(
         catalog_entries_count=len(all_entries),
         stale_models_count=stale_count,
         routing_profiles_count=len(engine.list_profiles()),
+    )
+
+
+@management_router.get(
+    "/events",
+    response_model=RequestEventListResponse,
+    summary="List metadata-only request events with filtering and pagination",
+)
+async def list_request_events(
+    _token: str = Depends(verify_token),  # noqa: B008
+    event_repo: RequestEventRepository | None = Depends(get_event_repo),  # noqa: B008
+    model: str | None = Query(default=None, description="Filter by chosen_model"),
+    outcome_category: str | None = Query(default=None, description="Filter by outcome category"),
+    routing_strategy: str | None = Query(default=None, description="Filter by routing strategy"),
+    limit: int = Query(default=50, ge=1, le=200, description="Maximum rows per page"),
+    offset: int = Query(default=0, ge=0, description="Pagination offset"),
+) -> RequestEventListResponse:
+    """Return paginated metadata-only request events and simulated cost summary."""
+    if event_repo is None:
+        return RequestEventListResponse(
+            data=[],
+            total=0,
+            limit=limit,
+            offset=offset,
+            summary=RequestEventSummary(),
+        )
+
+    records, total = event_repo.list_events(
+        chosen_model=model or None,
+        outcome_category=outcome_category or None,
+        routing_strategy=routing_strategy or None,
+        limit=limit,
+        offset=offset,
+    )
+    raw_summary = event_repo.get_summary()
+    summary = RequestEventSummary(
+        total_events=int(raw_summary.get("total_events", 0)),
+        success_count=int(raw_summary.get("success_count", 0)),
+        known_simulated_cost_usd=float(raw_summary.get("known_simulated_cost_usd", 0.0)),
+        unknown_cost_count=int(raw_summary.get("unknown_cost_count", 0)),
+    )
+    items = [
+        RequestEventItem(
+            id=rec.id,
+            timestamp=rec.timestamp,
+            request_id=rec.request_id,
+            chosen_model=rec.chosen_model,
+            chosen_provider=rec.chosen_provider,
+            candidate_list=list(rec.candidate_list),
+            routing_strategy=rec.routing_strategy,
+            latency_ms=rec.latency_ms,
+            input_tokens=rec.input_tokens,
+            output_tokens=rec.output_tokens,
+            outcome_category=rec.outcome_category,
+            retry_count=rec.retry_count,
+            simulated_cost_usd=rec.simulated_cost_usd,
+        )
+        for rec in records
+    ]
+    return RequestEventListResponse(
+        data=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        summary=summary,
     )

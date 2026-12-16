@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:04:42+05:30  
+**Last updated:** 2026-12-16T19:09:54+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:09:54+05:30 — Phase 12 (`P12-T3`): `GET /api/events` & Usage & Events Dashboard Page
+
+- **Start:** 2026-12-16T19:04:50+05:30
+- **End:** 2026-12-16T19:09:54+05:30
+- **Objective:** Implement `P12-T3`: authenticated `GET /api/events` endpoint with filtering/pagination and the "Usage & Events" dashboard view (`impeccable` skill).
+- **Skill Impact (`impeccable`):** Ran `.agent/skills/impeccable/scripts/impeccable.cmd context`, read `craft-floor.md` + `operate.md`, and ran `impeccable detect --json` on modified dashboard assets; raised filter-input placeholder contrast to `var(--color-text-secondary)` and used tabular numerals (`tabular-num`), safe DOM APIs, consistent filter/button controls, and honest empty/`Unknown` states.
+- **Changes:**
+  - `backend/management/models.py`, `backend/management/routes.py`: Added `RequestEventItem`, `RequestEventSummary`, `RequestEventListResponse`, and `GET /api/events` with `model`, `outcome_category`, `routing_strategy`, `limit`, and `offset` query params.
+  - `backend/dashboard/templates/dashboard.html`, `backend/dashboard/static/dashboard.css`, `backend/dashboard/static/dashboard.js`: Added `#nav-link-events` and `#events-view` (`fetchEventsData`, `renderEvents`, summary strip, filter controls, pagination, empty/error states).
+  - `tests/test_management_api.py`, `tests/test_dashboard.py`: Added `test_get_events_auth_filtering_pagination_and_unknown_cost` and `test_dashboard_usage_and_events_view_present`.
+  - Updated `docs/API_SPECIFICATION.md`, `docs/FRONTEND_SPECIFICATION.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (408 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (200 files formatted), `uv run mypy backend scripts` (48 source files clean).
+- **Next Action:** Implement `P12-T4` (dedicated hermetic tests for redaction, no-prompt-persistence DB enforcement, pagination, and unknown token/price handling), then stop and report Phase 12 to owner.
 
 ---
 

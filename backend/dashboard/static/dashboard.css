@@ -1399,6 +1399,69 @@ body.dashboard-body {
   padding: 8px 0;
 }
 
+/* ==========================================================================
+   Usage & Events View Components
+   ========================================================================== */
+
+.events-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-input {
+  background-color: var(--color-bg-card);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: 6px 12px;
+  font-size: 13px;
+  font-family: inherit;
+  min-width: 190px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.filter-input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.filter-input:hover,
+.filter-input:focus {
+  border-color: var(--color-brand);
+}
+
+.events-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.events-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.events-page-info {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.events-page-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tabular-num {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .app-sidebar {
