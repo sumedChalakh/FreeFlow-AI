@@ -40,9 +40,9 @@ pnpm-debug.log*
 *.db-shm
 *.sqlite
 *.sqlite3
-data/*
-!data/eval_offline_seed/
-!data/eval_offline_seed/**
+/data/*
+!/data/eval_offline_seed/
+!/data/eval_offline_seed/**
 *.log
 
 # OS and editors
