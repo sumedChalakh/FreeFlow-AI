@@ -1,8 +1,23 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:30:53+05:30  
+**Last updated:** 2026-12-16T19:34:52+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:34:52+05:30 — Phase 13 (`P13-T4`): Resumable Live-Discovery Collector & Offline Phase 13 Stop
+
+- **Start:** 2026-12-16T19:31:00+05:30
+- **End:** 2026-12-16T19:34:52+05:30
+- **Objective:** Implement `P13-T4` resumable, rate-limit-aware, cache-keyed collector using live provider model discovery (never `config/prices.json`), test with mocks and local Ollama, and stop cleanly at the offline Phase 13 boundary (`P13-T3` blocked on `.env` keys).
+- **Changes:**
+  - `eval/collector.py`: Added `discover_live_targets`, `make_cache_key`, `collect_split`, `summarize_samples`, and CLI runner.
+  - `tests/test_eval_collector.py`: Added 3 hermetic tests (live-only model discovery, cache resume + rate-limit backoff, failure/unknown-usage honesty).
+  - Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (427 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (218 files formatted), `uv run mypy backend scripts eval` (54 source files clean).
+- **Local Ollama Verification:** `uv run python -m eval.collector --split dev --providers ollama --models ollama:qwen3.5:0.8b --limit 2 --max-tokens 64 --output ...` discovered 2 live Ollama models (`qwen3:8b`, `qwen3.5:0.8b`), completed 2/2 `POST /api/chat` requests (`local_calls_zero_api_cost: 2`), and executed 0 chat calls on re-run (resume cache hit).
+- **Next Action:** Stop and report offline Phase 13 completion; wait for owner `.env` API keys and `uv run python -m scripts.smoke_hosted` before `P13-T3` quota sizing and hosted collection.
 
 ---
 

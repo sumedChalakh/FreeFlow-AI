@@ -1,8 +1,23 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:30:53+05:30  
+**Last updated:** 2026-12-16T19:34:52+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:34:52+05:30 — Phase 13 (`P13-T4`): Resumable Live-Discovery Collector
+
+**Summary:** Implemented `eval/collector.py` providing resumable, cache-keyed (`SHA-256` over prompt hash, `composite_id`, and params), rate-limit-aware collection across live-discovered provider models (`ProviderAdapter.list_models()` / `ModelCatalog`), never reading model IDs from `config/prices.json`. Separates local `$0.00` API cost from hosted simulated API cost, preserves `None` on unknown tokens/prices, and records failures honestly. Verified with hermetic mock tests (`tests/test_eval_collector.py`) and a live local Ollama run (`ollama:qwen3.5:0.8b`). Stopped at the offline Phase 13 boundary (`P13-T3` sizing remains blocked on hosted `.env` API keys).
+
+**Changed areas / files:**
+- Created `eval/collector.py`: `GenerationParams`, `LiveTarget`, `CollectedSample`, `make_cache_key`, `discover_live_targets`, `collect_split`, `summarize_samples`, and CLI entrypoint.
+- Created `tests/test_eval_collector.py`: Added 3 hermetic tests for live model discovery (never `prices.json`), cache-key resume + rate-limit retry, and failure/unknown-usage honesty.
+- Updated `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Offline evaluation collection now runs against local Ollama (`qwen3.5:0.8b`) cleanly with zero redundant calls on resume.
+
+**Technical impact:** Completes all offline Phase 13 tasks (`P13-T1`, `P13-T2`, `P13-T5`, `P13-T4`). Paused before `P13-T3` prompt-set sizing pending owner `.env` keys and quota checks.
 
 ---
 

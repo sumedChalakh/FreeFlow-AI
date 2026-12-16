@@ -176,7 +176,7 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 | P13-T1 | Choose 4–5 verifiable task families + data cards (`docs/DATA_CARDS/`) | `EVALUATION_PROTOCOL.md` | Licenses/availability verified before use | Done |
 | P13-T2 | Freeze train/dev/test splits with fixed seed & file hashes | P13-T1 | Test split frozen and never tuned on | Done |
 | P13-T3 | Assemble 3,000–5,000 item public prompt set | P13-T2 | No user prompts or private data | Pending (blocked on `.env` API keys & quotas) |
-| P13-T4 | Resumable, rate-limit-aware, cache-keyed collector | P13-T3 | Exact model IDs & dates recorded | Pending |
+| P13-T4 | Resumable, rate-limit-aware, cache-keyed collector | P13-T3 | Exact model IDs & dates recorded (live provider discovery, never `prices.json`) | Done (mock + local Ollama verified; hosted runs blocked on `.env` keys) |
 | P13-T5 | Deterministic verifiers (+ adversarial tests) | P13-T1 | Unit tests per task family | Done |
 | P13-T6 | Score store (`results/scores.parquet` or SQLite) + summary | P13-T4, P13-T5 | Generated per-model/task accuracy, latency, simulated cost | Pending |
 
@@ -255,5 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Phase 13 offline in progress (`P13-T1`, `P13-T2`, `P13-T5` verified).
-- **Next task:** `P13-T4` (resumable, rate-limit-aware, cache-keyed collector using live provider model discovery, tested with mocks & local Ollama). `P13-T3` sizing remains blocked on local `.env` API keys.
+- **Now:** Offline Phase 13 tasks complete (`P13-T1`, `P13-T2`, `P13-T5`, and mock + local Ollama-verified `P13-T4`); stopped for owner review.
+- **Next task (blocked on keys):** Live hosted smoke check (`uv run python -m scripts.smoke_hosted`), `P13-T3` prompt-set sizing from verified free-tier quotas, hosted collection, and `P13-T6` score store.

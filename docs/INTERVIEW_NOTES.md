@@ -1,7 +1,7 @@
 # Interview notes — FreeFlow AI
 
-**Last updated:** 2026-12-16T19:12:59+05:30  
-**Status:** Phase 12 complete (`P12-T1`–`P12-T4`). Evaluation and router sections will be filled in as Phases 13–17 produce measured results.
+**Last updated:** 2026-12-16T19:34:52+05:30  
+**Status:** Offline Phase 13 complete (`P13-T1`, `P13-T2`, `P13-T5`, `P13-T4`; `P13-T3` sizing blocked on `.env` keys). Evaluation numbers and router sections will be filled in as live Phase 13–15 runs complete.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## 3. How do you know it works? Show the baselines, the curve and the confidence intervals.
 
-*Pending Phases 13–15. No learned-router evaluation runs exist yet. Gateway behavior (including SSE streaming, metadata-only `request_events`, published-price simulated cost, Usage & Events dashboard, and off-by-default credential storage) is currently verified by 411 hermetic unit/integration tests.*
+*Pending Phases 13 (`P13-T3` sizing & `P13-T6` score table) through 15. Offline dataset schema/cards (`docs/DATA_CARDS/`), SHA-256 frozen split verification (`eval/splits.py`), deterministic verifiers (`eval/verifiers.py`), and resumable live-discovery collector (`eval/collector.py`) are implemented and covered by 427 hermetic unit/integration tests.*
 
 ## 4. What does the router get wrong, and why?
 
