@@ -1,7 +1,7 @@
 # FreeFlow AI
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
-**Status:** Phases 1–9 and Multi-Provider Integration (Steps 1–5.4) verified; Router Track Phase 11 in progress (`P11-T0`). 383 hermetic tests passing; Ruff linting, Ruff formatting, and Mypy clean.  
+**Last updated:** 2026-12-16T18:49:51+05:30  
+**Status:** Phase 11 (`P11-T0`–`P11-T4`) verified (`402` hermetic tests passing; Ruff lint, Ruff format, and Mypy clean). Ready for Phase 12 upon owner review.  
 **Product name:** FreeFlow AI (approved; package identifier `freeflow_ai` preserved)
 
 FreeFlow AI is a **local-first, provider-agnostic AI gateway** that unifies local and remote AI models behind a single OpenAI-compatible API, complete with intelligent capability routing, automatic failover, SQLite persistence, and an operator dashboard.
@@ -14,12 +14,12 @@ It is designed to give developers, IDEs, and local tools a unified, resilient lo
 
 | Item | Reality |
 |---|---|
-| **Milestone** | Phases 1–9 + Multi-Provider Integration verified; Phase 11 (`P11-T0`) active |
+| **Milestone** | Phase 11 complete (`P11-T0`–`P11-T4` verified; awaiting Phase 11 owner review) |
 | **Git** | Initialized, branch `main`, remote `origin` configured |
 | **Backend** | FastAPI app, health reporting, constant-time Bearer auth, structured redacted logging, SQLite persistence, Model Catalog, Routing Engine, `ProviderFactory` (10 providers + mock), `/v1` endpoints, `/api` management endpoints |
 | **Frontend** | Dark-first Operator Dashboard served at `/dashboard` (Overview, Providers, Catalog, Profiles, Diagnostics; HTML/CSS/JS, zero external CDNs) |
 | **Packaging & CI** | Production `Dockerfile` (non-root, volume persistence), `.dockerignore`, GitHub Actions multi-OS CI matrix (`ubuntu-latest`, `windows-latest`) |
-| **Tests** | 383 passed (`pytest`); Ruff lint clean, Ruff format clean (190 files), Mypy clean (`backend/`, 44 source files) |
+| **Tests** | 402 passed (`pytest`); Ruff lint clean, Ruff format clean (198 files), Mypy clean (`backend/`, `scripts/`, 47 source files) |
 | **License** | MIT ([`LICENSE`](LICENSE), owner-approved `2026-12-16`, `OQ-001`) |
 
 Authoritative live status: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
@@ -221,7 +221,7 @@ curl -X POST http://127.0.0.1:8000/v1/chat/completions \
 Run all automated tests, linters, and type-checkers via `uv`:
 
 ```bash
-# Run 383 automated unit and integration tests
+# Run 402 automated unit and integration tests
 uv run pytest -v
 
 # Run Ruff code analysis
@@ -230,8 +230,8 @@ uv run ruff check .
 # Run Ruff format check
 uv run ruff format --check .
 
-# Run Mypy static type verification across backend source files
-uv run mypy backend
+# Run Mypy static type verification across backend and scripts
+uv run mypy backend scripts
 ```
 
 ### Continuous Integration
@@ -242,7 +242,7 @@ Automated testing is configured via GitHub Actions ([`.github/workflows/ci.yml`]
 ## Verified Limitations
 
 - **Hosted Providers Mock-Tested Only:** Gemini, Groq, and optional OpenRouter are **mock-tested, awaiting live smoke test**; other hosted adapters (`openai`, `mistral`, `anthropic`, `deepseek`, `together`, `perplexity`) remain **mock-tested, not live-verified**.
-- **Environment-Only Credentials:** API keys are loaded from environment variables only; Windows `keyring` storage (`OQ-005`) is approved as off-by-default and not yet enabled (`P11-T4`).
+- **Environment-Only Credentials (Default):** API keys are loaded from environment variables by default. Optional Windows `keyring` storage (`backend/providers/credentials.py`, `P11-T4`) is implemented behind `FREEFLOW_ENABLE_CREDENTIAL_STORE=false` (off by default per `OQ-005`).
 - **Read-Only Profiles:** Routing profile editing via dashboard is planned for a future release; profiles are currently configured via code or startup restoration.
 
 ---

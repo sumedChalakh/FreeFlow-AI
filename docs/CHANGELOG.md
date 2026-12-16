@@ -1,8 +1,25 @@
 # Changelog
 
-**Last updated:** 2026-12-16T18:45:45+05:30  
+**Last updated:** 2026-12-16T18:49:51+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T18:49:51+05:30 — Phase 11 (`P11-T4`): Feature-Flagged Secure Credential Store (`OQ-005`)
+
+**Summary:** Implemented `backend/providers/credentials.py` providing `EnvOnlyCredentialStore` (active default) and `KeyringCredentialStore` (for OS Credential Manager / Windows `keyring`), gated behind `Settings.enable_credential_store` (`FREEFLOW_ENABLE_CREDENTIAL_STORE=false` by default per `OQ-005`). Integrated optional credential lookup into `ProviderFactory` and `backend/main.py` lifespan with strict `env > keyring` precedence, keeping credential write HTTP APIs disabled and ensuring zero secrets ever appear in SQLite, GET responses, logs, or test fixtures. Completed Phase 11 exit-gate documentation updates across `README.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/DATA_MODEL.md`, `docs/PROVIDER_INTEGRATIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, and `docs/SESSION_LOG.md`. Verified with 402 passing tests.
+
+**Changed areas / files:**
+- Created `backend/providers/credentials.py`: Added `CredentialStore`, `EnvOnlyCredentialStore`, `KeyringCredentialStore`, `create_credential_store`, and typed exceptions.
+- Modified `backend/config.py`, `.env.example`: Added `enable_credential_store: bool = False` (`FREEFLOW_ENABLE_CREDENTIAL_STORE`).
+- Modified `backend/providers/__init__.py`, `backend/providers/factory.py`, `backend/main.py`: Wired optional credential store with `env > store` precedence and disabled-by-default safety.
+- Created `tests/test_credentials.py`: Added 4 hermetic tests verifying disabled-by-default behavior, fake keyring CRUD, missing `keyring` handling, secret redaction, and zero SQLite/API leakage.
+- Updated `README.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/DATA_MODEL.md`, `docs/PROVIDER_INTEGRATIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Credentials remain environment-only by default; operators who choose to opt into OS `keyring` storage can toggle `FREEFLOW_ENABLE_CREDENTIAL_STORE=true` once `keyring` is installed.
+
+**Technical impact:** Completes Phase 11 (`P11-T0`–`P11-T4`). Paused at Phase 11 exit gate for owner review before Phase 12.
 
 ---
 

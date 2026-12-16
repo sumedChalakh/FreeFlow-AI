@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T18:45:45+05:30  
+**Last updated:** 2026-12-16T18:49:51+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T18:49:51+05:30 — Phase 11 (`P11-T4`): Feature-Flagged Secure Credential Store & Phase 11 Gate
+
+- **Start:** 2026-12-16T18:46:30+05:30
+- **End:** 2026-12-16T18:49:51+05:30
+- **Objective:** Implement `P11-T4` secure credential store abstraction (`keyring` on Windows, feature-flagged off by default per `OQ-005`), verify with hermetic tests, and stop at the Phase 11 exit gate for owner review.
+- **Changes:**
+  - `backend/providers/credentials.py` & `backend/providers/__init__.py`: Implemented `CredentialStore`, `EnvOnlyCredentialStore` (default), `KeyringCredentialStore` (lazy `keyring` import, `SecretStr` returns, redacted `repr`/`str`), and `create_credential_store(enabled=False)`.
+  - `backend/config.py` & `.env.example`: Added `FREEFLOW_ENABLE_CREDENTIAL_STORE` (`False` by default).
+  - `backend/providers/factory.py` & `backend/main.py`: Integrated optional `CredentialStore` lookup with strict `env > store` precedence; ignored completely when disabled; zero secrets persisted to SQLite or logged.
+  - `tests/test_credentials.py`: Added 4 hermetic tests covering disabled default, fake keyring CRUD & redaction, missing `keyring` package error, and factory/SQLite/Management API zero-leakage.
+  - Updated `README.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/DATA_MODEL.md`, `docs/PROVIDER_INTEGRATIONS.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/INTERVIEW_NOTES.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (402 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (198 files formatted), `uv run mypy backend scripts` (47 source files clean).
+- **Next Action:** Stop and deliver Phase 11 review report to owner; await go-ahead for Phase 12 (`P12-T1`–`P12-T4`).
 
 ---
 

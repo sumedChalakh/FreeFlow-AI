@@ -1,6 +1,6 @@
 # Provider integrations
 
-**Last updated:** 2026-12-16T18:45:45+05:30  
+**Last updated:** 2026-12-16T18:49:51+05:30  
 **Status:** Provider adapter interface (`backend/providers/base.py`), auth strategies (`backend/providers/auth.py`), generic `OpenAICompatibleAdapter` (`backend/providers/openai_compatible.py`, optional `openai_compat` registration), `ProviderFactory`, local `ollama`, `mock`, and 9 hosted adapters implemented with streaming (`stream_chat` on OpenAI-compat, Ollama, Gemini, Anthropic, Mock; explicitly unsupported on Perplexity) and verified with hermetic mocks / local fake HTTP server. Under `OQ-004`, **Gemini** and **Groq** are **mock-tested, awaiting live smoke test** (and **OpenRouter** is optional); all other hosted adapters remain **mock-tested, not live-verified**.
 
 ---
@@ -108,7 +108,7 @@ uv run python -m scripts.smoke_hosted --include-openrouter --chat
 ## Authentication and secrets
 
 - User-supplied keys only.
-- Stored via the secure strategy in `DATA_MODEL.md` / `SECURITY_AND_PRIVACY.md`.
+- Default mode is environment-only (`FREEFLOW_ENABLE_CREDENTIAL_STORE=false`). Optional OS `keyring` persistence (`backend/providers/credentials.py`, `P11-T4`) stays flagged off unless explicitly enabled (`SECURITY_AND_PRIVACY.md` / `DATA_MODEL.md`).
 - Test-connection errors: “authentication failed,” not the raw upstream body if it might echo the key.
 
 ---

@@ -1,7 +1,7 @@
 # Interview notes — FreeFlow AI
 
-**Last updated:** 2026-12-16T18:24:01+05:30  
-**Status:** Baseline architecture notes (Phases 1–9 + `P11-T0`). Evaluation and router sections will be filled in as Phases 13–17 produce measured results.
+**Last updated:** 2026-12-16T18:49:51+05:30  
+**Status:** Phase 11 complete (`P11-T0`–`P11-T4`). Evaluation and router sections will be filled in as Phases 13–17 produce measured results.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## 3. How do you know it works? Show the baselines, the curve and the confidence intervals.
 
-*Pending Phases 13–15. No learned-router evaluation runs exist yet. Gateway behavior is currently verified by 383 hermetic unit/integration tests.*
+*Pending Phases 13–15. No learned-router evaluation runs exist yet. Gateway behavior (including generic OpenAI-compatible HTTP transport, SSE streaming, and off-by-default credential storage) is currently verified by 402 hermetic unit/integration tests.*
 
 ## 4. What does the router get wrong, and why?
 
@@ -31,13 +31,14 @@
   - `is_provider_routable()` excludes disabled or unconfigured (`MissingAuth`) providers before selection.
   - `CooldownTracker` temporarily excludes deployments after consecutive retryable failures (`timeout`, `unavailable`, `rate_limit`).
   - Non-retryable errors (`auth`, `permission`, `invalid_request`, `context_length`) abort immediately without wasting retry budget.
+  - **Pre-first-token streaming failover (`P11-T3`):** `RoutingEngine.stream_chat()` primes the first chunk before starting the SSE response so pre-token errors fail over cleanly, while post-token errors never switch providers.
   - Unexpected non-`ProviderError` crashes are contained and mapped to retryable `ProviderUnavailableError` while preserving `asyncio.CancelledError`.
   - Corrupt SQLite databases are preserved forensically and fall back to observable `in_memory_fallback`.
-- **Planned (Phases 11, 14, 16):** Pre-first-token streaming failover (`P11-T3`), confidence fallback and static-profile kill switch (`P14-T4`), and input/output guardrails + context budgeting (`P16`).
+- **Planned (Phases 14, 16):** Confidence fallback and static-profile kill switch (`P14-T4`), and input/output guardrails + context budgeting (`P16`).
 
 ## 6. What are the privacy choices and the cost of the feedback loop?
 
-- **Implemented now:** Zero prompt/completion persistence; `SecretStr` auth wrapping; `SecretRedactor` in `structlog`; `sanitize_error()` stripping tokens/keys/paths; environment-only credentials (`keyring` approved off-by-default for Phase 11 `P11-T4`).
+- **Implemented now:** Zero prompt/completion persistence; `SecretStr` auth wrapping; `SecretRedactor` in `structlog`; `sanitize_error()` stripping tokens/keys/paths; environment-only credentials by default with optional Windows `keyring` gated off (`FREEFLOW_ENABLE_CREDENTIAL_STORE=false`, `P11-T4`).
 - **Planned (Phases 12 & 17):** Metadata-only `request_events` (`P12-T1`) and strictly **opt-in** live sampling with retention caps and deletion on request (`P17-T1`).
 
 ## 7. What would you do with more time or budget?

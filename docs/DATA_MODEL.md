@@ -1,6 +1,6 @@
 # Data model
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
+**Last updated:** 2026-12-16T18:49:51+05:30  
 **Status:** SQLite schema v1 implemented and verified in `backend/db/`. Phase 12+ tables (`request_events`, etc.) remain planned.  
 **Storage engine:** Standard-library SQLite (`sqlite3`) in WAL mode (`PRAGMA journal_mode = WAL`).
 
@@ -102,7 +102,7 @@ The tables below are **not yet implemented** in `backend/db/schema.py` (schema v
 
 ### `provider_credentials` (logical / `P11-T4`)
 
-**Not a plaintext table.** Per owner decision `OQ-005` (`2026-12-16`): Windows `keyring` (OS Credential Manager) is approved, **disabled by default** (`env`-only until explicitly enabled and reviewed). For future public multi-user deployment, per-user encrypted keys are governed by `ADR-0002`.
+**Not a plaintext table.** Implemented in `backend/providers/credentials.py` (`EnvOnlyCredentialStore` active by default when `FREEFLOW_ENABLE_CREDENTIAL_STORE=false`; `KeyringCredentialStore` via OS Credential Manager when explicitly flagged on). Credential write HTTP APIs stay disabled. For future public multi-user deployment, per-user AEAD-encrypted keys are governed by `ADR-0002`.
 
 Never log `credential_ref` resolution output.
 

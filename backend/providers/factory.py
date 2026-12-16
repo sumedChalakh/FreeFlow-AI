@@ -17,6 +17,7 @@ from backend.logger import logger
 from .anthropic import AnthropicAdapter
 from .auth import BearerTokenAuth, HeaderApiKeyAuth, MissingAuth, NoAuth, ProviderAuth
 from .base import ProviderAdapter, ProviderContext
+from .credentials import CredentialStore, EnvOnlyCredentialStore
 from .deepseek import DeepSeekAdapter
 from .gemini import GeminiAdapter
 from .groq import GroqAdapter
@@ -112,19 +113,21 @@ class ProviderConfig(BaseModel):
 class ProviderFactory:
     """Centralized factory for discovering, constructing, and registering provider adapters."""
 
-    def __init__(self) -> None:
+    def __init__(self, credential_store: CredentialStore | None = None) -> None:
         self._initialized: bool = False
+        self._credential_store: CredentialStore = credential_store or EnvOnlyCredentialStore()
 
     def build_provider_config(
         self,
         provider_id: str,
         env: Mapping[str, str] | None = None,
         persisted: dict[str, Any] | None = None,
+        credential_store: CredentialStore | None = None,
     ) -> ProviderConfig:
         """Resolve typed configuration for a single provider honoring strict precedence.
 
         Precedence rules:
-        - API key: Environment only (FREEFLOW_ prefix takes precedence over canonical).
+        - API key: Environment (`FREEFLOW_` > canonical) > enabled CredentialStore.
         - Base URL: Environment override > Persisted custom endpoint > Adapter default.
         - Enabled: Environment override > Persisted enabled state > Default True.
         """
@@ -298,29 +301,36 @@ class ProviderFactory:
             elif display_name == "Openai_compat":
                 display_name = "OpenAI-Compatible"
 
+        # Fall back to optional CredentialStore only when explicitly enabled and env is unset
+        active_store = credential_store if credential_store is not None else self._credential_store
+        secret_from_store: SecretStr | None = None
+        if api_key_str is None and not is_local and active_store.is_enabled:
+            secret_from_store = active_store.get_secret(provider_id)
+
         # Construct specific authentication strategy
         auth: ProviderAuth
+        effective_secret: SecretStr | None = (
+            SecretStr(api_key_str) if api_key_str else secret_from_store
+        )
         if provider_id == "openai_compat":
-            if api_key_str:
-                secret = SecretStr(api_key_str)
+            if effective_secret is not None:
                 auth_header = extra_options.get("auth_header")
                 if auth_header and auth_header.lower() != "authorization":
-                    auth = HeaderApiKeyAuth(header_name=auth_header, api_key=secret)
+                    auth = HeaderApiKeyAuth(header_name=auth_header, api_key=effective_secret)
                 else:
-                    auth = BearerTokenAuth(token=secret)
+                    auth = BearerTokenAuth(token=effective_secret)
             else:
                 auth = NoAuth()
         elif is_local:
             auth = BearerTokenAuth(token=SecretStr(api_key_str)) if api_key_str else NoAuth()
-        elif api_key_str:
-            secret = SecretStr(api_key_str)
+        elif effective_secret is not None:
             if provider_id == "anthropic":
-                auth = HeaderApiKeyAuth(header_name="x-api-key", api_key=secret)
+                auth = HeaderApiKeyAuth(header_name="x-api-key", api_key=effective_secret)
             elif provider_id == "gemini":
-                auth = HeaderApiKeyAuth(header_name="x-goog-api-key", api_key=secret)
+                auth = HeaderApiKeyAuth(header_name="x-goog-api-key", api_key=effective_secret)
             else:
-                # OpenAI, Groq, Mistral use Bearer authentication
-                auth = BearerTokenAuth(token=secret)
+                # OpenAI, Groq, Mistral, etc. use Bearer authentication
+                auth = BearerTokenAuth(token=effective_secret)
         else:
             auth = MissingAuth(
                 provider_id=provider_id,
@@ -412,6 +422,7 @@ class ProviderFactory:
         self,
         env: Mapping[str, str] | None = None,
         persisted_providers: list[dict[str, Any]] | None = None,
+        credential_store: CredentialStore | None = None,
     ) -> dict[str, ProviderConfig]:
         """Discover and return normalized configurations for all supported providers."""
         persisted_lookup = {p["id"]: p for p in (persisted_providers or []) if "id" in p}
@@ -422,6 +433,7 @@ class ProviderFactory:
                 pid,
                 env=env,
                 persisted=persisted_lookup.get(pid),
+                credential_store=credential_store,
             )
 
         # Include generic openai_compat provider only when explicitly configured
@@ -435,6 +447,7 @@ class ProviderFactory:
                 "openai_compat",
                 env=env,
                 persisted=compat_persisted,
+                credential_store=credential_store,
             )
         return configs
 
@@ -445,6 +458,7 @@ class ProviderFactory:
         catalog_repo: Any = None,
         env: Mapping[str, str] | None = None,
         force_reinit: bool = False,
+        credential_store: CredentialStore | None = None,
     ) -> list[ProviderAdapter]:
         """Discover configuration, construct adapters, register them, and update contexts.
 
@@ -464,7 +478,11 @@ class ProviderFactory:
                     "Could not read persisted provider configs from SQLite", error=str(exc)
                 )
 
-        configs = self.discover_all_configs(env=env, persisted_providers=persisted_providers)
+        configs = self.discover_all_configs(
+            env=env,
+            persisted_providers=persisted_providers,
+            credential_store=credential_store,
+        )
         created_adapters: list[ProviderAdapter] = []
 
         for pid, conf in configs.items():
@@ -514,6 +532,7 @@ def initialize_providers(
     catalog_repo: Any = None,
     env: Mapping[str, str] | None = None,
     force_reinit: bool = False,
+    credential_store: CredentialStore | None = None,
 ) -> list[ProviderAdapter]:
     """Convenience module function for standard application startup registration."""
     return default_factory.initialize_providers(
@@ -522,4 +541,5 @@ def initialize_providers(
         catalog_repo=catalog_repo,
         env=env,
         force_reinit=force_reinit,
+        credential_store=credential_store,
     )

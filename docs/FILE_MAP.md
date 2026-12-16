@@ -1,6 +1,6 @@
 # File map
 
-**Last updated:** 2026-12-16T18:20:54+05:30  
+**Last updated:** 2026-12-16T18:49:51+05:30  
 **Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite persistence, Management API, Web Dashboard (`backend/dashboard/`), 383 hermetic tests across 25 modules, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
@@ -55,7 +55,8 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `backend/providers/__init__.py` | Provider abstraction package exports | Architecture, providers |
 | `backend/providers/anthropic.py` | Native Anthropic Claude Messages API adapter | Providers |
 | `backend/providers/auth.py` | Extensible secret-safe ProviderAuth strategies (NoAuth, MissingAuth, BearerTokenAuth, HeaderApiKeyAuth) | Providers, security |
-| `backend/providers/base.py` | Provider adapter protocol, request/response models, capabilities, ProviderContext | Providers |
+| `backend/providers/base.py` | Provider adapter protocol, request/response/stream models, capabilities, ProviderContext | Providers |
+| `backend/providers/credentials.py` | Feature-flagged OS `keyring` / env-only credential store abstraction (`P11-T4`) | Providers, Security |
 | `backend/providers/deepseek.py` | DeepSeek API adapter with thinking-mode boundaries and multimodal discovery | Providers |
 | `backend/providers/errors.py` | Normalized error taxonomy and `ProviderError` hierarchy | Routing, providers |
 | `backend/providers/factory.py` | Centralized ProviderFactory, configuration discovery, precedence, and startup registration | Providers, architecture |
@@ -75,6 +76,7 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `tests/test_management_api.py` | Management `/api` endpoints, auth, operational states, disabled provider testing, and sanitization tests (24 tests) | Testing, API |
 | `tests/test_dashboard.py` | Web Dashboard routing, shell, navigation, provider probe, operational state badges, unconfigured guidance, catalog explorer, routing profiles, and diagnostics inspector tests (34 tests) | Testing, Frontend |
 | `tests/test_catalog.py` | Model Catalog aggregation, fault isolation, and filtering tests (10 tests) | Testing, catalog |
+| `tests/test_credentials.py` | Hermetic tests for feature-flagged `CredentialStore`, fake keyring, and zero SQLite/API secret leakage (4 tests) | Testing, Security |
 | `tests/test_persistence.py` | SQLite schema, startup restoration, stale reconciliation, concurrency tests (14 tests) | Testing, persistence |
 | `tests/test_health.py` | Health endpoint tests (3 tests) | Testing, API |
 | `tests/test_auth.py` | Auth rejection and success tests (6 tests) | Testing, security |

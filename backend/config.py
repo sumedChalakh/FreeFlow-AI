@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         "http://127.0.0.1:11434", description="Default Ollama host base URL"
     )
+    enable_credential_store: bool = Field(
+        False,
+        description="Enable optional OS keyring credential store (off by default per OQ-005)",
+    )
 
     model_config = {
         "env_file": ".env",

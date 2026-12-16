@@ -1,8 +1,8 @@
 # Implementation plan
 
-**Last updated:** 2026-12-16T18:45:45+05:30  
-**Current phase:** Phases 1–9 and Multi-Provider Integration (Steps 1–5.4) complete; Phase 11 (`P11-T3` complete, `P11-T4` next).  
-**Next task:** `P11-T4` (Secure credential handling via `keyring`, feature-flagged off by default).
+**Last updated:** 2026-12-16T18:49:51+05:30  
+**Current phase:** Phase 11 complete (`P11-T0`–`P11-T4` verified; awaiting Phase 11 owner review before Phase 12).  
+**Next task:** `P12-T1` (`request_events` metadata migration) after Phase 11 review.
 
 Effort figures are **ranges and estimates**, not commitments. Do not silently mark a task done; require evidence in `PROJECT_STATUS.md` and tests/logs.
 
@@ -158,7 +158,7 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 | P11-T1 | Generic OpenAI-compatible adapter (`openai_compat` / `OpenAICompatibleAdapter`) | P11-T0 | Configurable base URL, auth header, discovery, timeouts, error taxonomy; fake-server tests | **Done (verified)** |
 | P11-T2 | Two primary hosted free-tier adapters (`OQ-004`: Gemini & Groq + optional OpenRouter), official docs URLs/dates, manual smoke script | P11-T1 | Official docs verified; smoke script for owner; zero live calls in automated tests | **Done (verified)** |
 | P11-T3 | SSE streaming for `/v1/chat/completions` | P11-T2 | Capability flags, pre-first-token failover only, mid-stream error handling, API spec updated | **Done (verified)** |
-| P11-T4 | Secure credential handling (`keyring` on Windows, off by default per `OQ-005`) | P11-T0 | Flagged off by default; zero leakage in logs, GET responses, DB, or fixtures | Pending |
+| P11-T4 | Secure credential handling (`keyring` on Windows, off by default per `OQ-005`) | P11-T0 | Flagged off by default; zero leakage in logs, GET responses, DB, or fixtures | **Done (verified)** |
 
 ### Phase 12 — Request events and cost accounting (metadata only)
 
@@ -255,5 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Phase 11 (`P11-T3` complete).
-- **Next task:** `P11-T4` (Secure credential handling via `keyring`, feature-flagged off by default).
+- **Now:** Phase 11 complete (`P11-T0`–`P11-T4` verified; stopped at Phase 11 gate for owner review).
+- **Next task after Phase 11 review:** `P12-T1` (`request_events` metadata-only table migration).

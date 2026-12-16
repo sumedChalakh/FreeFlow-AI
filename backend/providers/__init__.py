@@ -25,6 +25,15 @@ from .base import (
     ProviderModel,
     UsageInfo,
 )
+from .credentials import (
+    CredentialStore,
+    CredentialStoreDisabledError,
+    CredentialStoreError,
+    CredentialStoreUnavailableError,
+    EnvOnlyCredentialStore,
+    KeyringCredentialStore,
+    create_credential_store,
+)
 from .deepseek import DeepSeekAdapter
 from .errors import (
     AuthenticationError,
@@ -70,12 +79,18 @@ __all__ = [
     "ChatStreamChunk",
     "ConnectionHealth",
     "ContextLengthError",
+    "CredentialStore",
+    "CredentialStoreDisabledError",
+    "CredentialStoreError",
+    "CredentialStoreUnavailableError",
     "DeepSeekAdapter",
+    "EnvOnlyCredentialStore",
     "ErrorCategory",
     "GeminiAdapter",
     "GroqAdapter",
     "HeaderApiKeyAuth",
     "InvalidRequestError",
+    "KeyringCredentialStore",
     "MalformedResponseError",
     "MissingAuth",
     "MistralAdapter",
@@ -102,6 +117,7 @@ __all__ = [
     "TogetherAdapter",
     "UnsupportedCapabilityError",
     "UsageInfo",
+    "create_credential_store",
     "default_factory",
     "detect_ollama_capabilities",
     "initialize_providers",

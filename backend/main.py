@@ -37,12 +37,15 @@ async def lifespan(app: FastAPI):
     app.state.catalog_repo = catalog_repo
 
     # 2. Centralized provider factory registration (zero network calls on init)
+    from backend.providers.credentials import create_credential_store
     from backend.providers.factory import initialize_providers
 
+    credential_store = create_credential_store(enabled=settings.enable_credential_store)
     initialize_providers(
         registry=default_registry,
         catalog=default_catalog,
         catalog_repo=catalog_repo,
+        credential_store=credential_store,
     )
 
     # 3. Attach repository to default catalog and restore stored entries as stale
