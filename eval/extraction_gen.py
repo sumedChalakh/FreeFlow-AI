@@ -113,7 +113,7 @@ def _make_ticket_case(idx: int, variant: str, rng: random.Random) -> tuple[str, 
     elif variant == "messy_mixed_units":
         res_phrase = "yep fixed/closed" if resolved else "nope still open"
         text = (
-            f"hey ops — pls check {tid} asap!! sevrity={sev.upper()}, "
+            f"hey ops — pls check {tid} asap!! sevrity={sev}, "
             f"re-trys happened {retries}x so far... statuz: {res_phrase}."
         )
     else:
@@ -176,7 +176,7 @@ def _make_order_case(idx: int, variant: str, rng: random.Random) -> tuple[str, d
         qty = dozens * 12
         price_cents = int(round(price * 100))
         text = (
-            f"procurement ping: {cust} ordered {dozens} dozen {item}s @ "
+            f"procurement ping: {cust} ordered {dozens} dozen units of '{item}' @ "
             f"{price_cents} cents USD per piece (thx!)"
         )
     else:

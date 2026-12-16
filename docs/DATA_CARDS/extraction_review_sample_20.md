@@ -209,7 +209,7 @@ Quick triage note for TKT-1470: severity is high, resolved is false. Retry count
 **Prompt:**
 ```text
 Extract JSON only with exact keys `customer` (str), `item` (str), `quantity` (int or null), and `unit_price_usd` (float or null). Use null for missing fields.
-procurement ping: BluePeak Tech ordered 2 dozen aluminum laptop stands @ 3250 cents USD per piece (thx!)
+procurement ping: BluePeak Tech ordered 2 dozen units of 'aluminum laptop stand' @ 3250 cents USD per piece (thx!)
 ```
 
 **Expected JSON:**
@@ -281,7 +281,7 @@ Manifest correction for PKG-1148 to Jaipur: warehouse counted 10 boxes initially
 **Prompt:**
 ```text
 Extract JSON only with exact keys `ticket` (str), `severity` (str), `retries` (int or null), and `resolved` (bool or null). Use null for missing fields.
-hey ops — pls check TKT-1655 asap!! sevrity=HIGH, re-trys happened 4x so far... statuz: yep fixed/closed.
+hey ops — pls check TKT-1655 asap!! sevrity=high, re-trys happened 4x so far... statuz: yep fixed/closed.
 ```
 
 **Expected JSON:**
