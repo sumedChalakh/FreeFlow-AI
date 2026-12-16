@@ -26,6 +26,19 @@ class ModelResolver:
         self._catalog = catalog or default_catalog
         self._registry = registry or default_registry
 
+    def is_provider_routable(self, provider_id: str) -> bool:
+        """Check if a provider is registered, enabled, and has valid credentials if remote."""
+        adapter = self._registry.get(provider_id)
+        if adapter is None:
+            return False
+
+        if getattr(adapter, "enabled", True) is False:
+            return False
+
+        ctx = self._catalog.get_provider_context(provider_id)
+        auth = ctx.auth if ctx.auth is not None else getattr(adapter, "default_auth", None)
+        return not (auth is not None and not auth.has_credentials)
+
     def parse_target(self, target: str) -> TargetResolution:
         """Parse a requested target string into provider and model components.
 
@@ -95,11 +108,13 @@ class ModelResolver:
                 resolution.model_id,
                 include_stale=include_stale,
             )
+            deployments = [d for d in deployments if self.is_provider_routable(d.provider_id)]
             if not deployments and not include_stale:
                 deployments = self._catalog.find_deployments(
                     resolution.model_id,
                     include_stale=True,
                 )
+                deployments = [d for d in deployments if self.is_provider_routable(d.provider_id)]
 
             if not deployments:
                 raise ModelNotFoundError(
@@ -141,6 +156,8 @@ class ModelResolver:
                     )
 
                 for dep in item_deployments:
+                    if not self.is_provider_routable(dep.provider_id):
+                        continue
                     if dep.composite_id in seen_composite_ids:
                         continue
 

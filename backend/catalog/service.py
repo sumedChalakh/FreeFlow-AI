@@ -10,6 +10,7 @@ from typing import Any
 
 from backend.logger import logger
 from backend.providers.base import ProviderContext
+from backend.providers.errors import ErrorCategory, UnsupportedCapabilityError
 from backend.providers.registry import ProviderRegistry
 from backend.providers.registry import registry as default_registry
 
@@ -30,6 +31,7 @@ class ModelCatalog:
         # Stores entries keyed by composite_id ("<provider_id>:<model_id>")
         self._entries: dict[str, CatalogEntry] = {}
         self._provider_locks: dict[str, asyncio.Lock] = {}
+        self._discovery_results: dict[str, CatalogRefreshResult] = {}
 
     def set_repository(self, repository: Any) -> None:
         """Set or update the backing catalog repository."""
@@ -62,11 +64,16 @@ class ModelCatalog:
         """Retrieve configured context for a provider, or default if unset."""
         return self._contexts.get(provider_id, ProviderContext())
 
+    def get_provider_discovery_result(self, provider_id: str) -> CatalogRefreshResult | None:
+        """Retrieve most recent discovery result for a provider, or None if not attempted."""
+        return self._discovery_results.get(provider_id)
+
     def clear(self) -> None:
-        """Clear all entries, provider contexts, and locks from the catalog."""
+        """Clear all entries, provider contexts, locks, and discovery results from the catalog."""
         self._entries.clear()
         self._contexts.clear()
         self._provider_locks.clear()
+        self._discovery_results.clear()
 
     async def refresh_provider(
         self,
@@ -82,12 +89,17 @@ class ModelCatalog:
         if adapter is None:
             err_msg = f"Provider {provider_id!r} is not registered"
             logger.warning("Catalog refresh failed: unregistered provider", provider_id=provider_id)
-            return CatalogRefreshResult(
+            unregistered_res = CatalogRefreshResult(
                 provider_id=provider_id,
                 success=False,
                 models_count=0,
                 error=err_msg,
+                discovery_state="failed",
+                discovered_count=0,
+                curated_count=0,
             )
+            self._discovery_results[provider_id] = unregistered_res
+            return unregistered_res
 
         ctx = context or self.get_provider_context(provider_id)
         lock = self._get_provider_lock(provider_id)
@@ -144,6 +156,7 @@ class ModelCatalog:
                         existing.display_name = model.display_name
                         existing.capabilities = model.capabilities
                         existing.is_local = model.is_local
+                        existing.is_curated = getattr(model, "is_curated", False)
                         existing.is_stale = False
                         existing.last_seen_at = now
                         existing.last_checked_at = now
@@ -155,17 +168,29 @@ class ModelCatalog:
                             is_stale=False,
                         )
 
+                curated_count = sum(1 for m in unique_models if getattr(m, "is_curated", False))
+                discovered_count = len(unique_models) - curated_count
+                discovery_state = "success" if len(unique_models) > 0 else "empty_success"
+
                 logger.info(
                     "Catalog refreshed provider",
                     provider_id=provider_id,
                     models_count=len(unique_models),
+                    discovery_state=discovery_state,
+                    discovered_count=discovered_count,
+                    curated_count=curated_count,
                 )
-                return CatalogRefreshResult(
+                success_res = CatalogRefreshResult(
                     provider_id=provider_id,
                     success=True,
                     models_count=len(unique_models),
                     timestamp=now,
+                    discovery_state=discovery_state,
+                    discovered_count=discovered_count,
+                    curated_count=curated_count,
                 )
+                self._discovery_results[provider_id] = success_res
+                return success_res
 
             except Exception as exc:
                 # Fault isolation: keep prior entries, mark them stale
@@ -192,7 +217,13 @@ class ModelCatalog:
                         entry.is_stale = True
                         entry.last_checked_at = now
 
-                return CatalogRefreshResult(
+                is_unsupported = (
+                    isinstance(exc, (NotImplementedError, UnsupportedCapabilityError))
+                    or getattr(exc, "category", None) == ErrorCategory.UNSUPPORTED
+                )
+                discovery_state = "unsupported" if is_unsupported else "failed"
+
+                failed_res = CatalogRefreshResult(
                     provider_id=provider_id,
                     success=False,
                     models_count=sum(
@@ -200,7 +231,12 @@ class ModelCatalog:
                     ),
                     error=str(exc),
                     timestamp=now,
+                    discovery_state=discovery_state,
+                    discovered_count=0,
+                    curated_count=0,
                 )
+                self._discovery_results[provider_id] = failed_res
+                return failed_res
 
     async def refresh_all(
         self,

@@ -24,6 +24,7 @@ from .base import (
     ProviderModel,
     UsageInfo,
 )
+from .deepseek import DeepSeekAdapter
 from .errors import (
     AuthenticationError,
     ContextLengthError,
@@ -38,6 +39,13 @@ from .errors import (
     RateLimitError,
     UnsupportedCapabilityError,
 )
+from .factory import (
+    SUPPORTED_PROVIDERS,
+    ProviderConfig,
+    ProviderFactory,
+    default_factory,
+    initialize_providers,
+)
 from .gemini import GeminiAdapter
 from .groq import GroqAdapter
 from .mistral import MistralAdapter
@@ -45,7 +53,10 @@ from .mock import MockProviderAdapter
 from .ollama import OllamaAdapter, detect_ollama_capabilities
 from .openai import OpenAIAdapter
 from .openai_compatible import OpenAICompatibleAdapter
+from .openrouter import OpenRouterAdapter
+from .perplexity import PerplexityAdapter
 from .registry import ProviderRegistry, registry
+from .together import TogetherAdapter
 
 __all__ = [
     "AnthropicAdapter",
@@ -57,6 +68,7 @@ __all__ = [
     "ChatMessage",
     "ConnectionHealth",
     "ContextLengthError",
+    "DeepSeekAdapter",
     "ErrorCategory",
     "GeminiAdapter",
     "GroqAdapter",
@@ -72,7 +84,9 @@ __all__ = [
     "OllamaAdapter",
     "OpenAIAdapter",
     "OpenAICompatibleAdapter",
+    "OpenRouterAdapter",
     "PermissionError",
+    "PerplexityAdapter",
     "ProviderAdapter",
     "ProviderAuth",
     "ProviderContext",
@@ -82,8 +96,14 @@ __all__ = [
     "ProviderTimeoutError",
     "ProviderUnavailableError",
     "RateLimitError",
+    "SUPPORTED_PROVIDERS",
+    "TogetherAdapter",
     "UnsupportedCapabilityError",
     "UsageInfo",
+    "default_factory",
     "detect_ollama_capabilities",
+    "initialize_providers",
     "registry",
+    "ProviderConfig",
+    "ProviderFactory",
 ]

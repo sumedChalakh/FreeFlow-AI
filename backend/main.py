@@ -31,37 +31,21 @@ async def lifespan(app: FastAPI):
     db_mgr = DatabaseManager(db_path=settings.db_path)
     db_mgr.initialize()
     app.state.db_manager = db_mgr
+    app.state.provider_test_results = {}
 
     catalog_repo = CatalogRepository(db_mgr)
     app.state.catalog_repo = catalog_repo
 
-    # 2. Register default local Ollama adapter if needed (zero network calls on init)
-    if default_registry.get("ollama") is None:
-        from backend.providers.ollama import OllamaAdapter
+    # 2. Centralized provider factory registration (zero network calls on init)
+    from backend.providers.factory import initialize_providers
 
-        default_registry.register(
-            OllamaAdapter(
-                adapter_id="ollama",
-                default_base_url=settings.ollama_base_url,
-            )
-        )
+    initialize_providers(
+        registry=default_registry,
+        catalog=default_catalog,
+        catalog_repo=catalog_repo,
+    )
 
-    # 3. Restore persisted provider configurations without credentials
-    try:
-        saved_providers = await db_mgr.run_in_thread(catalog_repo.load_all_providers)
-        for prov in saved_providers:
-            prov_id = prov["id"]
-            base_url = prov.get("base_url")
-            ctx = default_catalog.get_provider_context(prov_id)
-            if base_url:
-                ctx.base_url = base_url
-            default_catalog.set_provider_context(prov_id, ctx)
-        if saved_providers:
-            logger.info("Startup restored provider configurations", count=len(saved_providers))
-    except Exception as exc:
-        logger.warning("Failed to restore provider configurations from database", error=str(exc))
-
-    # 4. Attach repository to default catalog and restore stored entries as stale
+    # 3. Attach repository to default catalog and restore stored entries as stale
     default_catalog.set_repository(catalog_repo)
     try:
         restored_count = await default_catalog.restore_from_repository()
@@ -69,7 +53,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning("Failed to restore catalog entries from database", error=str(exc))
 
-    # 5. Restore customized routing profiles without losing built-in profiles
+    # 4. Restore customized routing profiles without losing built-in profiles
     try:
         saved_profiles = await db_mgr.run_in_thread(catalog_repo.load_all_profiles)
         for prof in saved_profiles:
@@ -82,6 +66,9 @@ async def lifespan(app: FastAPI):
     yield
 
     # Shutdown: clean up provider adapters and database connections
+    store = getattr(app.state, "provider_test_results", None)
+    if isinstance(store, dict):
+        store.clear()
     await default_registry.aclose()
     db_mgr.close()
 

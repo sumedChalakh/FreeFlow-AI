@@ -33,6 +33,10 @@ class CatalogEntry(BaseModel):
         default=False,
         description="True if hosted on local hardware (e.g. Ollama)",
     )
+    is_curated: bool = Field(
+        default=False,
+        description="True if model metadata is statically curated rather than dynamically verified",
+    )
     is_stale: bool = Field(
         default=False,
         description="True if provider discovery failed or model was omitted in latest refresh",
@@ -66,6 +70,7 @@ class CatalogEntry(BaseModel):
             display_name=model.display_name,
             capabilities=model.capabilities,
             is_local=model.is_local,
+            is_curated=getattr(model, "is_curated", False),
             is_stale=is_stale,
             last_seen_at=s_at,
             last_checked_at=c_at,
@@ -89,4 +94,18 @@ class CatalogRefreshResult(BaseModel):
     timestamp: float = Field(
         default_factory=time.time,
         description="Unix timestamp when refresh completed",
+    )
+    discovery_state: str = Field(
+        default="not_attempted",
+        description="Discovery outcome (success, empty_success, failed, unsupported)",
+    )
+    discovered_count: int = Field(
+        default=0,
+        ge=0,
+        description="Number of live dynamically discovered models",
+    )
+    curated_count: int = Field(
+        default=0,
+        ge=0,
+        description="Number of statically curated fallback models",
     )

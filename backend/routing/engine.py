@@ -141,6 +141,7 @@ class RoutingEngine:
 
         # Dynamic catalog discovery when profile candidate list is empty
         all_entries = self._catalog.list_entries(include_stale=False)
+        all_entries = [e for e in all_entries if self._resolver.is_provider_routable(e.provider_id)]
 
         # Apply profile-specific filters
         if profile.name == "fast":
