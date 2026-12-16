@@ -165,7 +165,7 @@ Effort figures are **ranges and estimates**, not commitments. Do not silently ma
 | ID | Task | Depends | Acceptance | Status |
 |---|---|---|---|---|
 | P12-T1 | `request_events` table migration (no prompt/response text) | Phase 11 | Metadata + simulated cost stored; `DATA_MODEL.md` updated | Done |
-| P12-T2 | Versioned price table with source URL & access date | P12-T1 | Unknown price stays unknown, never zero | Pending |
+| P12-T2 | Versioned price table with source URL & access date | P12-T1 | Unknown price stays unknown, never zero | Done |
 | P12-T3 | `GET /api/events` (filters + pagination) & Usage & Events dashboard page | P12-T1 | Real data only (`impeccable` for UI) | Pending |
 | P12-T4 | Tests for redaction, no-prompt persistence, pagination, unknown tokens | P12-T3 | Automated test fails if prompt text reaches DB | Pending |
 
@@ -255,5 +255,5 @@ Phases may overlap slightly (for example dashboard skeleton after health exists)
 
 ## Current phase and next task
 
-- **Now:** Phase 12 in progress (`P12-T1` verified).
-- **Next task:** `P12-T2` (versioned price table with official pricing URLs and access date; unknown price stays `None`).
+- **Now:** Phase 12 in progress (`P12-T1`, `P12-T2` verified).
+- **Next task:** `P12-T3` (`GET /api/events` with filters/pagination and "Usage & Events" dashboard view).

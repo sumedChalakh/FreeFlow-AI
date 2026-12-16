@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.catalog.service import ModelCatalog, default_catalog
 from backend.config import settings
-from backend.db import DatabaseManager, RequestEventRepository
+from backend.db import DatabaseManager, PriceTable, RequestEventRepository
 from backend.logger import logger
 from backend.providers.registry import ProviderRegistry
 from backend.providers.registry import registry as default_registry
@@ -60,6 +60,14 @@ def get_event_repo(request: Request) -> RequestEventRepository | None:
     repo = getattr(request.app.state, "event_repo", None)
     if isinstance(repo, RequestEventRepository):
         return repo
+    return None
+
+
+def get_price_table(request: Request) -> PriceTable | None:
+    """Provide the loaded published PriceTable from app state, if initialized."""
+    table = getattr(request.app.state, "price_table", None)
+    if isinstance(table, PriceTable):
+        return table
     return None
 
 

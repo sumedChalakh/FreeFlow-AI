@@ -15,14 +15,19 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from backend.catalog.service import ModelCatalog
-from backend.db import RequestEventRecord, RequestEventRepository
+from backend.db import (
+    PriceTable,
+    RequestEventRecord,
+    RequestEventRepository,
+    compute_simulated_cost_usd,
+)
 from backend.logger import logger
 from backend.providers.base import ChatCompletionRequest, ChatMessage
 from backend.providers.errors import ProviderError
 from backend.routing.engine import RoutingEngine
 from backend.routing.models import RoutingDecisionEvent
 
-from .deps import get_catalog, get_event_repo, get_routing_engine, verify_token
+from .deps import get_catalog, get_event_repo, get_price_table, get_routing_engine, verify_token
 from .models import (
     ChatChoiceOutput,
     ChatCompletionRequestPayload,
@@ -85,6 +90,7 @@ def _persist_request_event(
     event_repo: RequestEventRepository | None,
     event: RoutingDecisionEvent,
     *,
+    price_table: PriceTable | None = None,
     input_tokens: int | None = None,
     output_tokens: int | None = None,
     outcome_override: str | None = None,
@@ -96,18 +102,28 @@ def _persist_request_event(
     outcome = outcome_override or (
         "success" if event.success else (event.error_category or "error")
     )
+    resolved_input = input_tokens if input_tokens is not None else event.prompt_tokens
+    resolved_output = output_tokens if output_tokens is not None else event.completion_tokens
+    chosen_model = event.selected_composite_id or event.selected_model_id
+    simulated_cost = compute_simulated_cost_usd(
+        price_table,
+        chosen_model=chosen_model,
+        chosen_provider=event.selected_provider_id,
+        input_tokens=resolved_input,
+        output_tokens=resolved_output,
+    )
     record = RequestEventRecord(
         request_id=event.request_id,
-        chosen_model=event.selected_composite_id or event.selected_model_id,
+        chosen_model=chosen_model,
         chosen_provider=event.selected_provider_id,
         candidate_list=list(event.candidate_list),
         routing_strategy=event.routing_mode,
         latency_ms=latency_override_ms if latency_override_ms is not None else event.latency_ms,
-        input_tokens=input_tokens if input_tokens is not None else event.prompt_tokens,
-        output_tokens=output_tokens if output_tokens is not None else event.completion_tokens,
+        input_tokens=resolved_input,
+        output_tokens=resolved_output,
         outcome_category=outcome,
         retry_count=max(0, event.attempts - 1),
-        simulated_cost_usd=None,
+        simulated_cost_usd=simulated_cost,
     )
     try:
         event_repo.save_event(record)
@@ -125,6 +141,7 @@ async def create_chat_completion(
     _token: str = Depends(verify_token),  # noqa: B008
     engine: RoutingEngine = Depends(get_routing_engine),  # noqa: B008
     event_repo: RequestEventRepository | None = Depends(get_event_repo),  # noqa: B008
+    price_table: PriceTable | None = Depends(get_price_table),  # noqa: B008
 ) -> ChatCompletionResponsePayload | StreamingResponse:
     """Execute a chat completion, returning JSON or text/event-stream SSE when stream=true."""
     req_id = uuid.uuid4().hex
@@ -169,6 +186,7 @@ async def create_chat_completion(
                     latency_ms=(time.perf_counter() - start_perf) * 1000.0,
                     error_category=exc.category.value,
                 ),
+                price_table=price_table,
             )
             raise
 
@@ -230,6 +248,7 @@ async def create_chat_completion(
                 _persist_request_event(
                     event_repo,
                     route_event,
+                    price_table=price_table,
                     input_tokens=in_tok,
                     output_tokens=out_tok,
                     outcome_override=stream_outcome,
@@ -244,7 +263,7 @@ async def create_chat_completion(
         )
 
     def _sink(ev: RoutingDecisionEvent) -> None:
-        _persist_request_event(event_repo, ev)
+        _persist_request_event(event_repo, ev, price_table=price_table)
 
     try:
         response, _ = await engine.complete_chat(
@@ -267,6 +286,7 @@ async def create_chat_completion(
                     latency_ms=(time.perf_counter() - start_perf) * 1000.0,
                     error_category=exc.category.value,
                 ),
+                price_table=price_table,
             )
         raise
 

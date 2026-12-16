@@ -1,8 +1,25 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:00:13+05:30  
+**Last updated:** 2026-12-16T19:04:42+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:04:42+05:30 — Phase 12 (`P12-T2`): Versioned Pricing Table & Simulated Cost Calculation
+
+**Summary:** Added `config/prices.json` (versioned published per-1M token pricing with official `source_url` and `accessed_at` date `2026-12-16`) and `backend/db/pricing.py` to compute `simulated_cost_usd` (`prompt_tokens * input_rate + completion_tokens * output_rate`) during request event persistence. Unlisted models, null rates, and unknown token counts always preserve `None` (`NULL`), never `0.0`.
+
+**Changed areas / files:**
+- Created `config/prices.json`: Versioned published rates (`schema_version: 2026-12-16.1`) with source URLs (`ai.google.dev`, `groq.com`, `openrouter.ai`, `ollama.com`) and access dates.
+- Created `backend/db/pricing.py` & updated `backend/db/__init__.py`: Added `ModelPriceEntry`, `PriceTable`, `load_price_table`, `lookup_price`, and `compute_simulated_cost_usd`.
+- Modified `backend/api/deps.py`, `backend/api/routes.py`, `backend/main.py`: Loaded `app.state.price_table` at startup and computed `simulated_cost_usd` inside `_persist_request_event`.
+- Created `tests/test_pricing.py`: Added 3 unit tests covering source/date metadata, known cost calculation, and unknown-price/unknown-token `None` preservation.
+- Updated `docs/DATA_MODEL.md`, `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Persisted request events for priced models with known usage counts now record simulated cost at published prices; unknown values remain explicitly `null`.
+
+**Technical impact:** Simulated costs are computed deterministically without external calls and isolated from free-tier quota billing.
 
 ---
 

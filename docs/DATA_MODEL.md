@@ -1,7 +1,7 @@
 # Data model
 
-**Last updated:** 2026-12-16T19:00:13+05:30  
-**Status:** SQLite schema v2 implemented and verified in `backend/db/` (`providers`, `catalog_models`, `routing_profiles`, `request_events`). Phase 12+ price/retention additions remain planned.  
+**Last updated:** 2026-12-16T19:04:42+05:30  
+**Status:** SQLite schema v2 (`request_events`) and versioned simulated pricing (`config/prices.json`, `backend/db/pricing.py`) implemented and verified. Phase 13+ tables remain planned.  
 **Storage engine:** Standard-library SQLite (`sqlite3`) in WAL mode (`PRAGMA journal_mode = WAL`).
 
 Do not store raw API keys in ordinary tables as plaintext. If a secure store is not implemented, keep credential writes disabled.
@@ -101,7 +101,7 @@ CREATE INDEX IF NOT EXISTS idx_request_events_model ON request_events(chosen_mod
 ```
 Notes:
 - `input_tokens`, `output_tokens`, and `simulated_cost_usd` store SQL `NULL` (`None` in Python) when unknown, never `0`.
-- `simulated_cost_usd` population from published pricing is wired in `P12-T2`.
+- `simulated_cost_usd` is populated via `backend/db/pricing.py` from `config/prices.json` (`P12-T2`): simulated cost at published prices (`(input_tokens * input_per_1m_usd + output_tokens * output_per_1m_usd) / 1_000_000`), keeping official `source_url` and `accessed_at` metadata per model. Unlisted models or unknown token counts stay `NULL`.
 
 ---
 

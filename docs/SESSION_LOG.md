@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:00:13+05:30  
+**Last updated:** 2026-12-16T19:04:42+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:04:42+05:30 — Phase 12 (`P12-T2`): Versioned Price Table & Simulated Cost Calculation
+
+- **Start:** 2026-12-16T19:00:30+05:30
+- **End:** 2026-12-16T19:04:42+05:30
+- **Objective:** Implement `P12-T2`: versioned published API price table with official source URLs and access dates (`config/prices.json`), simulated cost calculation (`unknown -> None`), wiring into request event persistence, tests, and documentation.
+- **Changes:**
+  - `config/prices.json`: Created version `2026-12-16.1` with published per-1M rates, `source_url`, and `accessed_at` (`2026-12-16`) for `gemini:gemini-2.5-flash-lite`, `gemini:gemini-2.5-flash`, `groq:llama-3.1-8b-instant`, `groq:llama-3.3-70b-versatile`, `openrouter:openrouter/free`, and `ollama:qwen3.5:0.8b`.
+  - `backend/db/pricing.py` & `backend/db/__init__.py`: Added `PriceTable`, `ModelPriceEntry`, `load_price_table`, `lookup_price`, and `compute_simulated_cost_usd`.
+  - `backend/api/deps.py`, `backend/api/routes.py`, `backend/main.py`: Loaded `app.state.price_table` on startup and computed `simulated_cost_usd` in `_persist_request_event`.
+  - `tests/test_pricing.py`: Added 3 hermetic tests covering version/source/date validation, cost math, and unknown-model/unknown-token `None` preservation.
+  - Updated `docs/DATA_MODEL.md`, `docs/FILE_MAP.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (406 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (200 files formatted), `uv run mypy backend scripts` (48 source files clean).
+- **Next Action:** Implement `P12-T3` (`GET /api/events` with filters and pagination + "Usage & Events" dashboard page using `impeccable` skill).
 
 ---
 

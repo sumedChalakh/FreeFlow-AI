@@ -1,7 +1,7 @@
 # File map
 
-**Last updated:** 2026-12-16T18:49:51+05:30  
-**Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite persistence, Management API, Web Dashboard (`backend/dashboard/`), 383 hermetic tests across 25 modules, Docker packaging, and GitHub Actions CI.
+**Last updated:** 2026-12-16T19:04:42+05:30  
+**Status:** Inventory of repository including backend gateway, 10 provider adapters + mock, `ProviderFactory`, Model Catalog, Routing Engine, SQLite v2 persistence (`request_events` + pricing), Management API, Web Dashboard (`backend/dashboard/`), 406 hermetic tests, Docker packaging, and GitHub Actions CI.
 
 Update this file whenever files or folders are added, removed, moved, or change responsibility.
 
@@ -20,6 +20,7 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `.github/workflows/ci.yml` | GitHub Actions multi-OS CI workflow matrix (Ubuntu + Windows) | CI/CD |
 | `.gitignore` | Ignore secrets, venvs, node_modules, DBs, `.impeccable/` | Security |
 | `.env.example` | Placeholder environment variables with `FREEFLOW_` prefix | Setup, security |
+| `config/prices.json` | Versioned published API pricing table with official source URLs and access dates (`P12-T2`) | Data, Cost |
 | `FreeFlow_AI_Project_Plan_for_Cursor.md` | Owner-supplied original plan (historical) | Do not treat as live status |
 | `pyproject.toml` | Package metadata, dependencies, tool config (ruff, mypy, pytest) | Setup |
 | `uv.lock` | Locked dependency versions | Setup |
@@ -43,10 +44,11 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `backend/catalog/__init__.py` | Model Catalog package exports | Catalog |
 | `backend/catalog/models.py` | CatalogEntry and CatalogRefreshResult models | Catalog |
 | `backend/catalog/service.py` | ModelCatalog aggregation, discovery, and persistence hooks | Catalog, persistence |
-| `backend/db/__init__.py` | SQLite persistence package exports | Persistence, data model |
+| `backend/db/__init__.py` | SQLite persistence & pricing package exports | Persistence, data model |
 | `backend/db/connection.py` | DatabaseManager, WAL pragmas, degraded mode, corrupt file preservation | Persistence, data model |
-| `backend/db/repositories.py` | CatalogRepository for atomic provider refreshes and profile storage | Persistence, catalog |
-| `backend/db/schema.py` | PRAGMA user_version migrations and DDL for v1 schema | Persistence, data model |
+| `backend/db/pricing.py` | Versioned price loader and simulated cost calculator (`unknown -> None`) (`P12-T2`) | Persistence, Cost |
+| `backend/db/repositories.py` | `CatalogRepository` and metadata-only `RequestEventRepository` | Persistence, catalog |
+| `backend/db/schema.py` | PRAGMA user_version migrations and DDL for v1–v2 schema (`request_events`) | Persistence, data model |
 | `backend/routing/__init__.py` | Routing and failover package exports | Routing |
 | `backend/routing/models.py` | RoutingProfile, TargetResolution, RoutingDecisionEvent | Routing |
 | `backend/routing/cooldown.py` | Deployment health tracking and cooldown windows | Routing |
@@ -77,7 +79,8 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `tests/test_dashboard.py` | Web Dashboard routing, shell, navigation, provider probe, operational state badges, unconfigured guidance, catalog explorer, routing profiles, and diagnostics inspector tests (34 tests) | Testing, Frontend |
 | `tests/test_catalog.py` | Model Catalog aggregation, fault isolation, and filtering tests (10 tests) | Testing, catalog |
 | `tests/test_credentials.py` | Hermetic tests for feature-flagged `CredentialStore`, fake keyring, and zero SQLite/API secret leakage (4 tests) | Testing, Security |
-| `tests/test_persistence.py` | SQLite schema, startup restoration, stale reconciliation, concurrency tests (14 tests) | Testing, persistence |
+| `tests/test_persistence.py` | SQLite v1/v2 schema, startup restoration, `RequestEventRepository`, concurrency tests (15 tests) | Testing, persistence |
+| `tests/test_pricing.py` | Versioned price table, simulated cost math, and unknown-price/token `None` tests (3 tests) | Testing, Cost |
 | `tests/test_health.py` | Health endpoint tests (3 tests) | Testing, API |
 | `tests/test_auth.py` | Auth rejection and success tests (6 tests) | Testing, security |
 | `tests/test_logging.py` | Secret redaction tests (9 tests) | Testing, security |

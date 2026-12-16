@@ -1,10 +1,10 @@
 # Project status
 
-> **How to resume:** Phase 12 in progress | Last completed: `P12-T1` | Next task: `P12-T2` | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & Phase 13 quota sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
+> **How to resume:** Phase 12 in progress | Last completed: `P12-T2` | Next task: `P12-T3` | Blockers: Live hosted smoke runs (`scripts/smoke_hosted.py`) & Phase 13 quota sizing blocked on local `.env` API keys; `ADR-0002` awaits written approval before Phase 18.
 
-**Last updated:** 2026-12-16T19:00:13+05:30  
-**Current milestone:** Phase 12 in progress (`P12-T1` verified with 403 passing hermetic tests; ruff check, ruff format, and mypy clean across 47 source files).  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:00:13+05:30`
+**Last updated:** 2026-12-16T19:04:42+05:30  
+**Current milestone:** Phase 12 in progress (`P12-T1`–`P12-T2` verified with 406 passing hermetic tests; ruff check, ruff format, and mypy clean across 48 source files).  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:04:42+05:30`
 
 ---
 
@@ -15,7 +15,7 @@
 | Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 403 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (198 files), `mypy backend scripts` clean (47 source files) |
+| Tests | 406 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (200 files), `mypy backend scripts` clean (48 source files) |
 | License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
 | Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
@@ -188,6 +188,7 @@
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
 - **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
+- **Versioned Simulated Pricing (`P12-T2`):** Added `config/prices.json` (with published per-1M token rates, official `source_url`s, and `accessed_at: "2026-12-16"` for Gemini, Groq, OpenRouter free router, and local Ollama) and `backend/db/pricing.py` (`PriceTable`, `ModelPriceEntry`, `load_price_table`, `lookup_price`, `compute_simulated_cost_usd`). Wired simulated cost calculation into `backend/main.py`, `backend/api/deps.py`, and `_persist_request_event` in `backend/api/routes.py`, ensuring unknown models, null prices, or unknown token counts always store `NULL` (never `0.0`); verified in `tests/test_pricing.py`.
 - **Metadata-only Request Events (`P12-T1`):** Upgraded SQLite schema to `PRAGMA user_version = 2` (`backend/db/schema.py`) adding the `request_events` table and indexes (`idx_request_events_timestamp`, `idx_request_events_outcome`, `idx_request_events_model`), plus `RequestEventRecord` (`extra="forbid"`) and `RequestEventRepository` (`save_event`, `list_events`, `get_summary`) in `backend/db/repositories.py`. Extended `RoutingDecisionEvent` with `candidate_list` and `RoutingEngine.complete_chat` with an optional `event_sink`, initialized `app.state.event_repo` in `backend/main.py`, and wired `_persist_request_event` across both non-streaming and SSE streaming outcomes in `backend/api/routes.py` storing operational metadata and `NULL` for unknown tokens/costs without ever persisting prompts or response text.
 - **Feature-Flagged Credential Store (`P11-T4`):** Added `backend/providers/credentials.py` (`EnvOnlyCredentialStore` default + `KeyringCredentialStore` for Windows Credential Manager), gated behind `Settings.enable_credential_store` (`FREEFLOW_ENABLE_CREDENTIAL_STORE=false` by default per `OQ-005`). Integrated into `ProviderFactory` and `backend/main.py` lifespan with strict env > store precedence, zero plaintext SQLite persistence, and zero GET/log exposure; verified with 4 hermetic tests in `tests/test_credentials.py`.
 - **SSE Streaming (`P11-T3`):** Added `ChatStreamChunk`, `ProviderAdapter.supports_streaming` capability flag, and `stream_chat` implementations across `OpenAICompatibleAdapter` (SSE), `OllamaAdapter` (NDJSON), `GeminiAdapter` (`streamGenerateContent?alt=sse`), `AnthropicAdapter` (Messages SSE), `DeepSeekAdapter` (thinking-mode guard), and `MockProviderAdapter` (while `PerplexityAdapter` declares `supports_streaming=False`). Added `RoutingEngine.stream_chat()` enforcing pre-first-token failover only (never switching providers after the first chunk). Updated `POST /v1/chat/completions` to emit `text/event-stream` SSE (`chat.completion.chunk` + `[DONE]`) when `stream=True`, and verified with 8 new streaming tests across API, routing, and adapters.
@@ -205,7 +206,7 @@
 
 ## Not started
 
-- Phase 12 remaining (`P12-T2`–`P12-T4`: versioned pricing table, `GET /api/events` + Usage & Events dashboard page, redaction/no-prompt-persistence suite).
+- Phase 12 remaining (`P12-T3`–`P12-T4`: `GET /api/events` + Usage & Events dashboard page, redaction/no-prompt-persistence suite).
 - Phases 13–18 (evaluation dataset & collector, learned router, evaluation report, guardrails, feedback loop, and `ADR-0002` multi-user deployment).
 - Settings dashboard view and runtime routing profile editing.
 
@@ -224,14 +225,14 @@
 
 ## Latest test status
 
-**Run on 2026-12-16T19:00:13+05:30 (`P12-T1`):**
+**Run on 2026-12-16T19:04:42+05:30 (`P12-T2`):**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest -q` | 403 passed (exit 0) |
+| pytest | `uv run pytest -q` | 406 passed (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
-| ruff format | `uv run ruff format --check .` | 198 files already formatted (exit 0) |
-| mypy | `uv run mypy backend scripts` | Success: no issues found in 47 source files (exit 0) |
+| ruff format | `uv run ruff format --check .` | 200 files already formatted (exit 0) |
+| mypy | `uv run mypy backend scripts` | Success: no issues found in 48 source files (exit 0) |
 
 ---
 
@@ -246,9 +247,9 @@ Full list: [`RISKS_AND_OPEN_QUESTIONS.md`](RISKS_AND_OPEN_QUESTIONS.md).
 
 ## Next 1–3 recommended tasks
 
-1. `P12-T2`: Versioned price table (`config/prices.json`) with official pricing URLs and access date (`simulated_cost_usd = None` when price or token count is unknown).
-2. `P12-T3`: `GET /api/events` + "Usage & Events" dashboard view (`impeccable` skill).
-3. `P12-T4`: Hermetic no-prompt-persistence, redaction, pagination, and unknown-token test suite.
+1. `P12-T3`: `GET /api/events` (filters + pagination) + "Usage & Events" dashboard view (`impeccable` skill).
+2. `P12-T4`: Hermetic no-prompt-persistence, redaction, pagination, and unknown-token test suite.
+3. Stop after Phase 12 for owner review and supply local `.env` API keys for hosted smoke checks before Phase 13 sizing.
 
 ---
 
