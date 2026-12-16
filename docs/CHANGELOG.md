@@ -1,8 +1,191 @@
 # Changelog
 
-**Last updated:** 2026-11-06T22:56:00+05:30  
+**Last updated:** 2026-11-08T23:15:00+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-11-08T23:15:00+05:30 — Multi-Provider Integration: Step 5.4: Perplexity Provider Adapter
+
+**Summary:** Implemented the Perplexity provider adapter (`PerplexityAdapter`) extending `OpenAICompatibleAdapter` as the tenth supported inference provider in FreeFlow AI. Configured endpoint behavior targeting `https://api.perplexity.ai` with chat completions path `/chat/completions`. Set `models_path = None` reflecting Perplexity's lack of a public dynamic `/models` endpoint; model discovery uses a curated catalog of official Sonar native models (`sonar` with 128k context, `sonar-pro` with 200k context, `sonar-reasoning-pro` with 128k context), all marked `is_curated=True`. Calling `list_models` executes zero network requests. Authenticates via standard `BearerTokenAuth` resolving `FREEFLOW_PERPLEXITY_API_KEY` (primary) and `PERPLEXITY_API_KEY` (legacy fallback), resolving to `MissingAuth` when unconfigured. Implemented strict header protection ensuring caller-supplied `Authorization` headers cannot override authentic bearer token credentials. Constructed conservative chat payloads forwarding only standard OpenAI sampling parameters (`model`, `messages`, `stream`, `temperature`, `max_tokens`, `top_p`, `stop`) while omitting unsupported fields like `tools`. Handled Perplexity citation responses by preserving generated content and inline citation markers (`[1]`, `[2]`) intact while ignoring root-level `citations` arrays without corrupting content or modifying shared schemas. Normalized errors map upstream 400 context length to `ContextLengthError`, 400 invalid request to `InvalidRequestError`, 401 to `AuthenticationError`, 403 to `PermissionError`, 404 to `ModelNotFoundError`, 429 with `Retry-After` parsing to `RateLimitError`, and 5xx to `ProviderUnavailableError`. Integrated Perplexity into `ProviderFactory` (`SUPPORTED_PROVIDERS`, defaults, env lookup, adapter creation) and Management API (`required_env_vars`). Added 20 hermetic tests in `tests/test_provider_perplexity.py`. Quality gates pass: 356 tests passed, Ruff clean, Ruff format clean, Mypy clean across 70 source files.
+
+**Changed areas / files:**
+- Created `backend/providers/perplexity.py`: Implemented `PerplexityAdapter` subclassing `OpenAICompatibleAdapter`.
+- Modified `backend/providers/__init__.py`: Exported `PerplexityAdapter`.
+- Modified `backend/providers/factory.py`: Added `perplexity` to `SUPPORTED_PROVIDERS` (10 total providers), default base URLs, display names, env resolution, and adapter creation.
+- Modified `backend/management/routes.py`: Added required env vars for `perplexity` in `get_provider_required_env_vars()`.
+- Created `tests/test_provider_perplexity.py`: 20 comprehensive hermetic unit/wire tests covering all Perplexity contracts.
+- Modified `tests/test_provider_factory.py`: Updated supported provider count assertions from 9 to 10.
+- Modified `tests/test_management_api.py`: Updated provider count assertions from 9 to 10.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can configure Perplexity inference via `FREEFLOW_PERPLEXITY_API_KEY` or `PERPLEXITY_API_KEY`, access Sonar search-augmented models (`sonar`, `sonar-pro`, `sonar-reasoning-pro`) in the catalog, execute completions, and monitor Perplexity operational status in the dashboard and management API.
+
+**Technical impact:** Established curated-only discovery pattern for providers without dynamic `/models` endpoints, conservative payload filtering against unsupported parameters, and safe handling of citation arrays without shared schema mutations or secret leakage.
+
+---
+
+## 2026-11-08T22:58:00+05:30 — Multi-Provider Integration: Step 5.3: Together AI Provider Adapter
+
+**Summary:** Implemented the Together AI provider adapter (`TogetherAdapter`) extending `OpenAICompatibleAdapter` as the ninth supported inference provider in FreeFlow AI. Configured endpoint behavior targeting `https://api.together.ai/v1` with chat completion path `/chat/completions` and live model discovery path `/models`. URL composition cleanly normalizes base URLs to prevent duplicated `/v1` segments. Authenticates via standard `BearerTokenAuth` resolving `FREEFLOW_TOGETHER_API_KEY` (primary) and `TOGETHER_API_KEY` (legacy fallback), resolving to `MissingAuth` when unconfigured. Implemented strict header protection ensuring caller-supplied `Authorization` headers cannot override genuine credentials. Enforced Together's `type == "chat"` primary model filter for `/chat/completions`, strictly excluding `language` base models, embedding, image, code, and moderation types. Derives model capabilities from evidence-based upstream metadata without name-based heuristics: context length from `context_length`, vision from `architecture.input_modalities`, `capabilities.vision`, or `multimodal` flags, tools from `capabilities.tools` or `supported_parameters`, and streaming (`supports_streaming=True`). Unknown/missing metadata defaults to `None`/`False`. Curated fallback provides minimal `meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo` tagged `is_curated=True`. Discovery failure raises normalized provider errors without silent curated fallback; existing catalog models are preserved and marked stale. Error normalization maps upstream 400 context length to `ContextLengthError`, 400 invalid request to `InvalidRequestError`, 401 to `AuthenticationError`, 403 to `PermissionError`, 404 to `ModelNotFoundError`, 429 with `Retry-After` parsing to `RateLimitError`, and 5xx to `ProviderUnavailableError`. Integrated Together AI into `ProviderFactory` (`SUPPORTED_PROVIDERS`, defaults, env lookup, adapter creation) and Management API (`required_env_vars`). Added 21 hermetic tests in `tests/test_provider_together.py`. Quality gates pass: 336 tests passed, Ruff clean, Ruff format clean, Mypy clean across 68 source files.
+
+**Changed areas / files:**
+- Created `backend/providers/together.py`: Implemented `TogetherAdapter` subclassing `OpenAICompatibleAdapter`.
+- Modified `backend/providers/__init__.py`: Exported `TogetherAdapter`.
+- Modified `backend/providers/factory.py`: Added `together` to `SUPPORTED_PROVIDERS` (9 total providers), default base URLs, display names, env resolution, and adapter creation.
+- Modified `backend/management/routes.py`: Added required env vars for `together` in `get_provider_required_env_vars()`.
+- Created `tests/test_provider_together.py`: 21 comprehensive hermetic unit/wire tests covering all Together AI contracts.
+- Modified `tests/test_provider_factory.py`: Updated supported provider count assertions from 8 to 9.
+- Modified `tests/test_management_api.py`: Updated provider count assertions from 8 to 9.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can configure Together AI inference via `FREEFLOW_TOGETHER_API_KEY` or `TOGETHER_API_KEY`, discover chat models dynamically with accurate capability flags, execute chat completions, and monitor Together AI operational status in the dashboard and management API.
+
+**Technical impact:** Established robust type-based chat filtering pattern, evidence-based multimodal and tool capability derivation, and full integration into the provider factory and management API with zero credential persistence or startup network calls.
+
+---
+
+## 2026-11-08T12:15:00+05:30 — Multi-Provider Integration: Step 5.2: OpenRouter Provider Adapter
+
+**Summary:** Implemented the OpenRouter provider adapter (`OpenRouterAdapter`) extending `OpenAICompatibleAdapter` as the eighth supported provider in FreeFlow AI. Base URL configured as `https://openrouter.ai/api/v1` with clean URL resolution preventing path duplication. Authenticates via standard `BearerTokenAuth` resolving `FREEFLOW_OPENROUTER_API_KEY` (primary) and `OPENROUTER_API_KEY` (fallback). Protected header composition enables optional `HTTP-Referer` and `X-Title` attribution headers passed via `ProviderContext.extra_headers` while strictly stripping caller-supplied `Authorization` to prevent credential spoofing. Dynamic model discovery parses upstream `/models` payload using evidence-based capability extraction without model-name heuristics: context length from `context_length`, vision from `"image" in architecture.input_modalities`, tools from `"tools" in supported_parameters`. Chat model filtering excludes embeddings and image-only output models while preserving valid chat models that lack optional metadata fields. Curated fallback provides minimal `openrouter/auto` explicitly tagged `is_curated=True`. Error normalization maps upstream 400 context length to `ContextLengthError`, 400 invalid request to `InvalidRequestError`, 401 to `AuthenticationError`, 403 to `PermissionError`, 404 to `ModelNotFoundError`, 429 with `Retry-After` parsing to `RateLimitError`, and 5xx to `ProviderUnavailableError`. Integrated OpenRouter into `ProviderFactory` (`SUPPORTED_PROVIDERS`, defaults, env lookup, adapter creation) and Management API (`required_env_vars`). Added 18 new hermetic tests in `tests/test_provider_openrouter.py`. All 315 tests pass; Ruff linting, formatting, and Mypy are clean across 66 source files.
+
+**Changed areas / files:**
+- Created `backend/providers/openrouter.py`: Implemented `OpenRouterAdapter` subclassing `OpenAICompatibleAdapter`.
+- Modified `backend/providers/__init__.py`: Exported `OpenRouterAdapter`.
+- Modified `backend/providers/factory.py`: Added `openrouter` to `SUPPORTED_PROVIDERS` (8 total providers), default base URLs, display names, env resolution, and adapter creation.
+- Modified `backend/management/routes.py`: Added required env vars for `openrouter` in `get_provider_required_env_vars()`.
+- Created `tests/test_provider_openrouter.py`: 18 comprehensive hermetic unit/wire tests covering all OpenRouter contracts.
+- Modified `tests/test_provider_factory.py`: Updated supported provider count assertions from 7 to 8.
+- Modified `tests/test_management_api.py`: Updated provider count assertions from 7 to 8.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can configure OpenRouter via `FREEFLOW_OPENROUTER_API_KEY` or `OPENROUTER_API_KEY`, discover available models dynamically with accurate capability flags, query chat completions, and inspect OpenRouter operational status in the dashboard and management API.
+
+**Technical impact:** Established reusable multi-model router adapter pattern with evidence-based metadata extraction, header security hardening against credential spoofing, and zero startup network calls or credential persistence.
+
+---
+
+## 2026-11-07T16:45:00+05:30 — Multi-Provider Integration: Step 5.1.2: DeepSeek Curated Catalog Metadata Correction
+
+**Summary:** Corrected DeepSeek curated model metadata and fallback offerings to match current official documentation (1M token context window) and retired legacy aliases. Updated `deepseek-flash` and `deepseek-v4-pro` curated context windows from 128,000 to `1,048,576` tokens. Removed retired legacy aliases (`deepseek-chat` and `deepseek-reasoner`) from `_get_curated_models()` so they are not presented as current curated offerings, while retaining internal recognition for capability mapping. Updated dynamic model capability detection so that upstream context window metadata is preserved when present, and missing dynamic metadata remains `None` rather than falling back to curated numbers. Added regression tests verifying 1M context windows, curated fallback model list contents, and missing dynamic metadata behavior. All 297 tests pass; Ruff linting, formatting, and Mypy are clean across 64 source files.
+
+**Changed areas / files:**
+- Modified `backend/providers/deepseek.py`: Added `_CURATED_DEEPSEEK_MODELS` with `1,048,576` context window for `deepseek-flash` and `deepseek-v4-pro`; updated `_get_curated_models()` to iterate over `_CURATED_DEEPSEEK_MODELS` omitting legacy aliases; updated `_detect_model_capabilities()` to preserve `context_window` from `raw_item` without overwriting with curated values or defaulting missing values.
+- Modified `tests/test_provider_deepseek.py`: Updated `test_deepseek_curated_fallback_provenance` to verify 1M context window and absence of `deepseek-chat` and `deepseek-reasoner`; added `test_deepseek_dynamic_discovery_context_window_handling` verifying upstream context window preservation and missing upstream value remaining `None`.
+- Updated `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`, `docs/FILE_MAP.md`.
+
+**User-visible impact:** Operators querying curated fallback models for DeepSeek see accurate 1,048,576 token context windows for current models (`deepseek-flash` and `deepseek-v4-pro`) without retired aliases cluttering the curated catalog.
+
+**Technical impact:** Strict boundary separation between curated fallback offerings and internal recognition dictionaries, ensuring honest metadata reporting and zero synthetic default context values for dynamically discovered models.
+
+---
+
+## 2026-11-07T16:30:00+05:30 — Multi-Provider Integration: Step 5.1: DeepSeek Provider Adapter
+
+**Summary:** Implemented the DeepSeek provider adapter (`DeepSeekAdapter`) by subclassing `OpenAICompatibleAdapter`. Configured endpoint behavior targeting `https://api.deepseek.com` with chat completion path `/chat/completions` and live model discovery path `/models`. Utilizes existing `BearerTokenAuth` resolving `FREEFLOW_DEEPSEEK_API_KEY` (primary) and `DEEPSEEK_API_KEY` (legacy fallback). Implemented capability detection supporting official model IDs (`deepseek-flash`, `deepseek-v4-pro`) and compatibility aliases (`deepseek-chat`, `deepseek-reasoner`), assigning `supports_vision=True` on `deepseek-flash` (image inputs) and `supports_vision=False` on `deepseek-v4-pro`. Enforced strict thinking-mode reasoning boundaries: reasoning content is never exposed on public `ChatMessage` or `ChatCompletionResponse` models, and never merged into normal assistant content. Requests attempting thinking mode with tools are explicitly rejected with `InvalidRequestError` because FreeFlow AI does not preserve `reasoning_content` across multi-turn tool turns. Integrated DeepSeek into `ProviderFactory` (`SUPPORTED_PROVIDERS`, defaults, env lookup, adapter creation) and Management API (`required_env_vars`). Added 16 new test functions in `tests/test_provider_deepseek.py` covering auth, discovery, metadata extraction, capabilities, thinking mode guards, tool calling, error taxonomy mapping, and secret redaction. Quality gates passing: 296 tests passed (`uv run pytest`), Ruff clean, Ruff format clean, Mypy clean across 64 source files.
+
+**Changed areas / files:**
+- Created `backend/providers/deepseek.py`: Implemented `DeepSeekAdapter` subclassing `OpenAICompatibleAdapter`.
+- Modified `backend/providers/__init__.py`: Exported `DeepSeekAdapter`.
+- Modified `backend/providers/base.py`: Enabled `extra="allow"` on `ChatCompletionRequest` via `ConfigDict(extra="allow")` for tool and auxiliary request attributes.
+- Modified `backend/providers/factory.py`: Added `deepseek` to `SUPPORTED_PROVIDERS`, default base URLs, display names, env resolution, and adapter creation.
+- Modified `backend/management/routes.py`: Added required env vars for `deepseek` in `get_provider_required_env_vars()`.
+- Created `tests/test_provider_deepseek.py`: 16 comprehensive unit and wire tests (32 executions across asyncio/trio) testing all DeepSeek adapter contracts.
+- Modified `tests/test_provider_factory.py`: Updated provider count and list assertions from 6 to 7 supported providers.
+- Modified `tests/test_management_api.py`: Updated provider count and list assertions in `test_all_six_providers_operational_metadata_with_factory` from 6 to 7 providers.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can configure DeepSeek inference via `FREEFLOW_DEEPSEEK_API_KEY` or `DEEPSEEK_API_KEY`, discover models, query completions using `deepseek-flash` or `deepseek-v4-pro`, and view DeepSeek in the dashboard and management API.
+
+**Technical impact:** Established reusable foundation for extended provider adapters with explicit reasoning mode guardrails, zero credential persistence, and zero startup network calls.
+
+---
+
+## 2026-11-07T15:41:00+05:30 — Multi-Provider Integration: Step 4.1: Operational State Correctness & Lifecycle Audit
+
+**Summary:** Completed correctness audit and lifecycle hardening of provider operational states across backend and frontend. Corrected disabled provider connection testing: testing disabled providers now returns `status="disabled"` with `latency_ms=None` and skips network probes without updating `last_tested_at` or fabricating an `unhealthy` state; preserves `connection_health="not_tested"` if no prior test occurred, and strictly preserves prior genuine test results if tested previously. Eliminated process-global `_provider_test_results` dictionary in favor of application-scoped state (`request.app.state.provider_test_results`) initialized on startup and cleared on shutdown, preventing cross-application state leakage. Hardened configuration-state determination so cloud providers requiring credentials are classified as `unconfigured` under `MissingAuth` or explicit `NoAuth()`, while local runtimes (Ollama) with intentional `NoAuth()` remain `configured`. Verified catalog and discovery integrity under failure conditions, ensuring stored models are preserved and marked stale without silently falling back to curated catalogs. Extended dashboard JS to render `Disabled` status badges. Added 5 new tests across `tests/test_management_api.py` and `tests/test_dashboard.py`; test baseline expanded from 275 to 280 passing tests; Ruff linting, Ruff formatting, and Mypy are 100% clean across 62 source files.
+
+**Changed areas / files:**
+- Modified `backend/management/models.py`: Updated `ProviderTestResponse.status` description to explicitly include `"disabled"`.
+- Modified `backend/management/routes.py`: Replaced process-global `_provider_test_results` with application-scoped `get_provider_test_store(request.app)` and `clear_provider_test_results(app)`; updated `test_provider_connection()` to return `status="disabled"`, `latency_ms=None`, without recording to store; updated `list_providers()` to evaluate credential requirements per provider type (cloud requires credentials, local does not) and preserve historical test results and catalog entry counts on discovery failures.
+- Modified `backend/main.py`: Attached `app.state.provider_test_results = {}` in lifespan startup and cleared on shutdown.
+- Modified `backend/dashboard/static/dashboard.js`: Handled `probeRes.status === 'disabled'` in `renderProvidersTable` and `renderProvidersCards` with `Disabled` neutral badge and skipped timestamp.
+- Modified `tests/test_management_api.py`: Added tests for disabled provider connection skipping and historical preservation, cloud `MissingAuth`/`NoAuth` configuration state, and discovery failure stale preservation and non-double-counting.
+- Modified `tests/test_dashboard.py`: Added contract tests for disabled provider connection testing and JS loading/disabled state guards.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators testing disabled providers receive a clear `Disabled` status without latency or false `Unhealthy` indicators, and historical test records are no longer overwritten when a provider is disabled.
+
+**Technical impact:** Fully decoupled connection test state from process-level memory into application-scoped lifecycle, eliminating cross-app state leakage while maintaining zero database schema changes and zero credential persistence.
+
+---
+
+## 2026-11-07T15:26:00+05:30 — Multi-Provider Integration: Step 4: Provider Management & Operational Integration
+
+**Summary:** Implemented comprehensive operational management and monitoring for all six inference providers (OpenAI, Groq, Mistral, Anthropic, Google Gemini, and Ollama) across the Management API and Web Dashboard. Introduced an orthogonal operational state model separating **Configuration state** (`configured` vs `unconfigured`), **Enablement state** (`enabled` vs `disabled`), **Connection health** (`healthy`, `unhealthy`, `not_tested`, `unknown` - connection probes remain independent from credentials, defaulting to `not_tested` prior to active checks; disabled adapters return unhealthy without probing network), and **Discovery state** (`success`, `empty_success`, `failed`, `unsupported`, `not_attempted` - tracked per provider in `ModelCatalog`). Exposed static curated models vs. live-discovered endpoints (`is_curated: bool`) across `CatalogEntry`, `/api/catalog`, and the Dashboard with distinct UI badges (`badge-curated` / `badge-discovered`). Implemented clear, actionable environment variable setup guidance (`FREEFLOW_<PROVIDER>_API_KEY`) for unconfigured cloud providers in `/api/providers` and rendered as guidance callout boxes in the Dashboard UI. Preserved the 266-test baseline, added 9 new tests (6 management API operational tests, 3 dashboard tests); all 275 tests pass; Ruff linting, Ruff formatting, and Mypy are 100% clean across 62 source files.
+
+**Changed areas / files:**
+- Modified `backend/catalog/models.py`: Added `is_curated: bool = False` to `CatalogEntry`, copied in `CatalogEntry.from_provider_model()`; added `discovery_state`, `discovered_count`, `curated_count` to `CatalogRefreshResult`.
+- Modified `backend/catalog/service.py`: Added `_discovery_results` tracking and `get_provider_discovery_result()` to `ModelCatalog`; updated `refresh_provider()` to record discovery state (`success`, `empty_success`, `unsupported`, `failed`), discovered vs. curated counts, and preserve `entry.is_curated`.
+- Modified `backend/management/models.py`: Extended `ProviderItem` with `configuration_state`, `connection_health`, `last_tested_at`, `last_test_result`, `last_test_error`, `last_test_latency_ms`, `discovery_state`, `discovered_models_count`, `curated_models_count`, and `required_env_vars`; extended `CatalogModelItem` with `is_curated: bool = False`; extended `ProviderRefreshSummary` with `discovery_state`, `discovered_count`, `curated_count`.
+- Modified `backend/management/routes.py`: Added `_provider_test_results`, `clear_provider_test_results()`, and `get_provider_required_env_vars()`; updated `list_providers()` to synthesize operational states; updated `test_provider_connection()` to reject disabled providers without probing and store test results; updated `get_catalog_models()` and `refresh_catalog()` to expose `is_curated` and discovery state summaries.
+- Modified `backend/dashboard/static/dashboard.js`: Updated provider cards and table to render configuration badges, connection states, models count breakdown (`discovered • curated`), discovery state, unconfigured guidance cards listing required env vars, and origin badges on catalog cards.
+- Modified `backend/dashboard/static/dashboard.css`: Added styles for `.badge-curated`, `.badge-discovered`, `.unconfigured-guidance`, `.guidance-title`, and `.guidance-desc`.
+- Modified `tests/test_management_api.py`: Added 6 unit/integration tests for operational states, disabled provider testing, test result caching, discovery states, curated flag exposure, and all 6 providers with factory initialization.
+- Modified `tests/test_dashboard.py`: Added 3 tests verifying unconfigured guidance, origin badges, and operational state indicator rendering in static JS/CSS.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Operators can now inspect provider configuration status, connection health, discovery state, live vs. curated model breakdowns, and required environment variable setup instructions directly from the Web Dashboard and `/api/providers`.
+
+**Technical impact:** Fully integrated multi-provider operational monitoring into the existing management API and frontend dashboard while preserving zero-secret leakage, zero-network startup, and complete backward compatibility.
+
+---
+
+## 2026-11-07T14:11:00+05:30 — Multi-Provider Integration: Step 3: Provider Factory & Dynamic Startup Registration
+
+**Summary:** Implemented centralized `ProviderFactory` and dynamic startup registration for FreeFlow AI, supporting all six core inference providers (OpenAI, Groq, Mistral, Anthropic, Google Gemini, and Ollama). Providers are automatically discovered and registered into `ProviderRegistry` during FastAPI application lifespan without performing external network calls. Implemented deterministic configuration resolution precedence (`FREEFLOW_` prefix over canonical variables, Gemini credential fallback chain `FREEFLOW_GEMINI` > `FREEFLOW_GOOGLE` > `GEMINI` > `GOOGLE`, and environment overrides beating persisted SQLite custom base URLs and enabled flags). Integrated unconfigured state via `MissingAuth`, ensuring unconfigured cloud providers are strictly excluded from routing candidate selection while remaining visible in the Management API (`has_credentials=False`) without leaking secrets. Added 17 new tests in `tests/test_provider_factory.py`; baseline expanded from 249 to 266 passing tests; Ruff linting, Ruff formatting, and Mypy are 100% clean across 62 source files.
+
+**Changed areas / files:**
+- Created `backend/providers/factory.py`: Implemented `ProviderConfig`, `ProviderFactory`, `SUPPORTED_PROVIDERS`, `parse_bool_env`, `resolve_env_var`, and `initialize_providers` helper.
+- Modified `backend/providers/__init__.py`: Exported `ProviderConfig`, `ProviderFactory`, `default_factory`, `initialize_providers`, and `SUPPORTED_PROVIDERS`.
+- Modified `backend/providers/base.py`: Added `enabled: bool = True` and `is_local: bool = False` to `ProviderAdapter`.
+- Modified `backend/providers/ollama.py`: Configured `is_local = True`, default `NoAuth()`, and exported `@property default_auth`.
+- Modified `backend/main.py`: Replaced manual Ollama-only startup with `initialize_providers(default_registry, default_catalog, catalog_repo)` during lifespan startup.
+- Modified `backend/management/routes.py`: Updated `GET /api/providers` to accurately reflect `adapter.enabled`, `is_local`, and `has_credentials` without exposing secrets.
+- Modified `backend/routing/resolver.py`: Added `is_provider_routable(provider_id)` to filter out disabled or unconfigured providers (`MissingAuth`).
+- Modified `backend/routing/engine.py`: Filtered candidate models in `_select_profile_candidates()` with `resolver.is_provider_routable()`.
+- Created `tests/test_provider_factory.py`: 17 comprehensive unit, wire, and contract tests covering all precedence rules, unconfigured auth, custom endpoints, disabled states, network-free startup, idempotency, clean shutdown, zero secrets in SQLite, and Management API reporting.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** All six core inference providers can now be configured via standard environment variables and appear in the management API and provider catalog automatically at startup. Unconfigured providers are cleanly displayed as unauthenticated and skipped during routing.
+
+**Technical impact:** Replaced hardcoded single-provider startup with an extensible, configuration-driven factory architecture that strictly adheres to zero-network startup and secret-safe storage constraints.
+
+---
+
+## 2026-11-07T11:55:00+05:30 — Multi-Provider Integration: Step 2.1: Core Provider Correctness Audit
+
+**Summary:** Completed systematic correctness audit and hardening across the five core inference provider adapters: Anthropic, Gemini, OpenAI, Groq, and Mistral. Resolved dynamic discovery fallback defects, strictly distinguishing statically curated metadata (`is_curated=True`) from dynamically verified endpoints (`is_curated=False`) across all adapters; guaranteed unconfigured credentials raise `AuthenticationError` without network activity and failed discoveries raise normalized `ProviderError` without silently falling back to curated catalogs. Implemented pagination loops for Anthropic (`has_more`, `after_id`) and Gemini (`nextPageToken`). Hardened Anthropic and Gemini conversation translation by explicitly rejecting unsupported message roles (`tool`, `function`, etc.) via `InvalidRequestError`, merging consecutive same-role turns to satisfy upstream alternation constraints, and normalizing empty/whitespace content. Implemented non-chat / embedding model filtering across OpenAI (`text-embedding-`, `whisper-`, `tts-`, `dall-e-`, etc.), Groq (`whisper-`), Mistral (`mistral-embed`, `completion_chat: false`), and Gemini (strictly requiring `generateContent`). Preserved user `max_tokens` while omitting `maxOutputTokens` when unspecified on Gemini and supporting configurable `default_max_tokens` (default 4096) on Anthropic. Added 25 new tests across 5 provider test suites; all 249 tests pass cleanly; Ruff check, Ruff format, and Mypy are 100% clean across 60 source files.
+
+**Changed areas / files:**
+- Modified `backend/providers/base.py`: Added `is_curated: bool = False` to `ProviderModel` metadata.
+- Modified `backend/providers/openai_compatible.py`: Added extensible `_is_chat_model()` filtering hook to `_parse_models_response()`.
+- Modified `backend/providers/openai.py`: Overrode `_is_chat_model()` to filter out embeddings, audio, moderation, and image models; set `is_curated=True` on curated list.
+- Modified `backend/providers/groq.py`: Overrode `_is_chat_model()` to filter out `whisper` models; set `is_curated=True` on curated list.
+- Modified `backend/providers/mistral.py`: Overrode `_is_chat_model()` to filter out embedding and non-chat models; set `is_curated=True` on curated list.
+- Modified `backend/providers/anthropic.py`: Implemented cursor pagination loop (`has_more`, `after_id`); eliminated silent curated fallback; raised `AuthenticationError` on unconfigured auth; added `default_max_tokens`; merged consecutive same-role messages; rejected unsupported roles (`tool`, `function`) with `InvalidRequestError`; normalized empty content.
+- Modified `backend/providers/gemini.py`: Implemented `nextPageToken` pagination loop; eliminated silent curated fallback; strictly required `generateContent` in `supportedGenerationMethods`; merged consecutive turns into multi-part content; rejected unsupported roles with `InvalidRequestError`; normalized empty content; omitted `maxOutputTokens` when `request.max_tokens` is None.
+- Updated `tests/test_provider_anthropic.py`: Added 9 new tests covering role rejection, consecutive turn merging, empty content safety, pagination, error raising, unconfigured auth, empty discovery, and curated flags.
+- Updated `tests/test_provider_gemini.py`: Added 10 new tests covering role rejection, multi-part merging, empty content safety, pagination, embedding filtering, error raising, unconfigured auth, empty discovery, and token configuration.
+- Updated `tests/test_provider_openai.py`: Added tests for non-chat model filtering, curated flag verification, and empty discovery.
+- Updated `tests/test_provider_groq.py`: Added tests for whisper filtering, curated flag verification, and empty discovery.
+- Updated `tests/test_provider_mistral.py`: Added tests for embedding/non-chat filtering, curated flag verification, and empty discovery.
+- Updated `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** None at this step; internal provider adapters hardened for reliability and correct contract behavior.
+
+**Technical impact:** Robust, compliant provider adapters eliminating alternation failures, role leakage, silent fallbacks, and unconfirmed model claims.
 
 ---
 
