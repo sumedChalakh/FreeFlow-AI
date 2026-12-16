@@ -119,6 +119,9 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `docs/decisions/ADR-0002-public-multi-user-deployment.md` | Public multi-user deployment architecture ADR (draft) | Architecture, Security |
 | `docs/INTERVIEW_NOTES.md` | Plain-language architecture & evaluation notes | Portfolio |
 | `docs/RESUME_FACTS.md` | Verified resume claims linked to result files | Portfolio |
+| `scripts/__init__.py` | Utility scripts package init | Operations |
+| `scripts/smoke_hosted.py` | Owner-run secret-safe manual smoke test for Gemini, Groq, and optional OpenRouter | Providers, Testing |
+| `tests/test_smoke_hosted.py` | Hermetic tests for `scripts/smoke_hosted.py` output format and zero secret leakage (4 tests) | Testing, Providers |
 
 ---
 
@@ -132,7 +135,6 @@ Update this file whenever files or folders are added, removed, moved, or change 
 | `docs/RESULTS/` | Script-generated evaluation outputs only | P15 |
 | `docs/GUARDRAILS.md` | Threat model, input/output checks, context budgeting | P16 |
 | `docs/FEEDBACK_LOOP.md` | Opt-in sampling, scoring, drift, retraining, promotion | P17 |
-| `scripts/` | Manual opt-in smoke-test and evaluation helper scripts | P11-T2+ |
 
 ---
 

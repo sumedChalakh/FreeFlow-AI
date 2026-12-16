@@ -1,8 +1,25 @@
 # Changelog
 
-**Last updated:** 2026-12-16T18:33:42+05:30  
+**Last updated:** 2026-12-16T18:34:58+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T18:34:58+05:30 — Phase 11 (`P11-T2`): Hosted Free-Tier Docs & Secret-Safe Manual Smoke Script
+
+**Summary:** Verified current official documentation (accessed `2026-12-16`) for **Gemini**, **Groq**, and optional **OpenRouter** in `docs/PROVIDER_INTEGRATIONS.md`, leaving the remaining 7 hosted adapters explicitly marked `mock-tested, not live-verified`. Hardened `GeminiAdapter._build_headers()` against caller-supplied header spoofing. Added an owner-run manual smoke-test script (`scripts/smoke_hosted.py`) that reads `.env` / environment variables locally and outputs strictly `provider: OK` or `provider: failed (<ErrorType>)` without ever printing keys, headers, or payloads. Verified with 4 hermetic tests in `tests/test_smoke_hosted.py` (zero live API calls).
+
+**Changed areas / files:**
+- Created `scripts/__init__.py` and `scripts/smoke_hosted.py`: Secret-safe manual smoke script defaulting to `gemini` and `groq`, with `--include-openrouter` and `--chat` flags.
+- Modified `backend/providers/gemini.py`: Stripped caller-supplied `authorization` and `x-goog-api-key` in `_build_headers()`.
+- Created `tests/test_smoke_hosted.py`: 4 hermetic tests verifying strict output formatting, zero secret/header leakage, `.env` precedence, and `--chat` flow.
+- Modified `pyproject.toml`: Added `pythonpath = ["."]` under `[tool.pytest.ini_options]` so `pytest` resolves `scripts/` cleanly.
+- Updated `docs/PROVIDER_INTEGRATIONS.md`, `docs/MODEL_CATALOG.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Owner can run `uv run python -m scripts.smoke_hosted` locally with `.env` keys to verify Gemini, Groq, and optionally OpenRouter (`--include-openrouter`) safely without exposing credentials.
+
+**Technical impact:** Automated suite remains 100% network-free and passes 390 tests.
 
 ---
 

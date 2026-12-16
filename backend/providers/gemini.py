@@ -139,7 +139,10 @@ class GeminiAdapter(ProviderAdapter):
             "Content-Type": "application/json",
         }
         headers.update(self._extra_headers)
-        headers.update(context.extra_headers)
+        for k, v in context.extra_headers.items():
+            if k.lower() in {"authorization", "x-goog-api-key"}:
+                continue
+            headers[k] = v
         return headers
 
     def _create_client(self, context: ProviderContext) -> tuple[httpx.AsyncClient, bool]:

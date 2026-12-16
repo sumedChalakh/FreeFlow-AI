@@ -1,8 +1,24 @@
 # Session log
 
-**Last updated:** 2026-12-16T18:33:42+05:30  
+**Last updated:** 2026-12-16T18:34:58+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T18:34:58+05:30 — Phase 11 (`P11-T2`): Hosted Free-Tier Docs & Manual Smoke Script
+
+- **Start:** 2026-12-16T18:34:00+05:30
+- **End:** 2026-12-16T18:34:58+05:30
+- **Objective:** Complete `P11-T2` for Gemini and Groq (primary) plus optional OpenRouter (~50 free req/day), verify official documentation URLs/dates, mark remaining 7 hosted adapters as `mock-tested, not live-verified`, and add an owner-run secret-safe manual smoke script.
+- **Changes:**
+  - `scripts/smoke_hosted.py` & `scripts/__init__.py`: Implemented manual smoke runner printing only `provider: OK` or `provider: failed (<ErrorType>)` (defaults to `gemini` and `groq`; `--include-openrouter` and `--chat` opt-in).
+  - `backend/providers/gemini.py`: Stripped `authorization` and `x-goog-api-key` from `context.extra_headers` in `_build_headers()`.
+  - `tests/test_smoke_hosted.py`: Added 4 hermetic mock tests checking output format, secret/header non-leakage, `.env` merge precedence, and `--chat`.
+  - `pyproject.toml`: Added `pythonpath = ["."]` under `[tool.pytest.ini_options]` so `pytest` imports `scripts/`.
+  - Updated `docs/PROVIDER_INTEGRATIONS.md` (official URLs, `2026-12-16` access dates, free-tier rate-limit notes, manual smoke commands), `docs/MODEL_CATALOG.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/FILE_MAP.md`, `docs/PROJECT_STATUS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (390 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (196 files formatted), `uv run mypy backend` (44 source files clean).
+- **Next Action:** Proceed to `P11-T3` (SSE streaming for `/v1/chat/completions`) upon owner confirmation.
 
 ---
 
