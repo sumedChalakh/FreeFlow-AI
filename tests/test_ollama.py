@@ -428,3 +428,44 @@ class TestOllamaChatCompletion:
         assert chunks[1].delta_content == "lo"
         assert chunks[1].finish_reason == "stop"
         assert chunks[1].usage is not None and chunks[1].usage.total_tokens == 6
+
+    @pytest.mark.anyio
+    async def test_complete_chat_disable_thinking_payload_flag(self):
+        import json
+
+        captured_payloads = []
+
+        def _handler(req):
+            captured_payloads.append(json.loads(req.content.decode("utf-8")))
+            return httpx.Response(
+                200,
+                json={
+                    "model": "qwen3.5:0.8b",
+                    "message": {"role": "assistant", "content": "8"},
+                    "done": True,
+                    "done_reason": "stop",
+                    "prompt_eval_count": 10,
+                    "eval_count": 2,
+                },
+            )
+
+        adapter = OllamaAdapter(
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+        )
+        await adapter.complete_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="qwen3.5:0.8b",
+                messages=[ChatMessage(role="user", content="4+4")],
+                disable_thinking=True,
+            ),
+        )
+        await adapter.complete_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="qwen3.5:0.8b",
+                messages=[ChatMessage(role="user", content="4+4")],
+            ),
+        )
+        assert captured_payloads[0]["think"] is False
+        assert "think" not in captured_payloads[1]

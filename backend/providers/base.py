@@ -43,6 +43,10 @@ class ChatCompletionRequest(BaseModel):
     )
     stream: bool = Field(default=False, description="Whether token streaming is requested")
     stop: list[str] | str | None = Field(default=None, description="Stop sequence(s)")
+    disable_thinking: bool | None = Field(
+        default=None,
+        description=("Optional hint to disable reasoning tokens when supported by the adapter"),
+    )
 
 
 class UsageInfo(BaseModel):

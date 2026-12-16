@@ -100,3 +100,19 @@ def test_github_actions_ci_workflow_structure():
     assert "uv run ruff format --check ." in content
     assert "uv run mypy ." in content
     assert "uv run pytest -v" in content
+
+
+def test_settings_ignores_extra_provider_keys_in_dotenv(tmp_path: Path):
+    """Settings must ignore non-FREEFLOW provider keys stored in a user's .env."""
+    from backend.config import Settings
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "FREEFLOW_API_PORT=9100\n"
+        "GEMINI_API_KEY=dummy-gemini\n"
+        "GROQ_API_KEY=dummy-groq\n"
+        "OPENROUTER_API_KEY=dummy-openrouter\n",
+        encoding="utf-8",
+    )
+    loaded = Settings(_env_file=env_file)
+    assert loaded.api_port == 9100

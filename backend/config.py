@@ -23,6 +23,7 @@ class Settings(BaseSettings):
         "env_file": ".env",
         "env_prefix": "FREEFLOW_",
         "case_sensitive": False,
+        "extra": "ignore",
     }
 
 

@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.catalog.models import CatalogEntry
 from backend.catalog.service import ModelCatalog
@@ -40,13 +40,23 @@ from .verifiers import verify_item
 
 
 class GenerationParams(BaseModel):
-    """Canonical generation parameters included in the collector cache key."""
+    """Canonical generation parameters shared equally across all models in a comparison."""
 
     model_config = ConfigDict(extra="forbid")
 
     temperature: float = 0.0
-    max_tokens: int = 512
+    max_tokens: int = Field(default=512, ge=1)
     top_p: float | None = None
+    disable_thinking: bool = True
+
+    @model_validator(mode="after")
+    def _enforce_thinking_budget(self) -> GenerationParams:
+        if not self.disable_thinking and self.max_tokens < 512:
+            raise ValueError(
+                "max_tokens must be >= 512 when disable_thinking=False so reasoning tokens "
+                "do not truncate final answers"
+            )
+        return self
 
 
 class LiveTarget(BaseModel):
@@ -277,6 +287,7 @@ async def collect_split(
                     max_tokens=active_params.max_tokens,
                     top_p=active_params.top_p,
                     stream=False,
+                    disable_thinking=True if active_params.disable_thinking else None,
                 )
 
                 retries_used = 0
@@ -413,7 +424,11 @@ async def _run_cli(args: argparse.Namespace) -> int:
             providers=provider_list,
             models=model_list,
         )
-        params = GenerationParams(temperature=args.temperature, max_tokens=args.max_tokens)
+        params = GenerationParams(
+            temperature=args.temperature,
+            max_tokens=args.max_tokens,
+            disable_thinking=not args.allow_thinking,
+        )
         samples = await collect_split(
             items,
             targets,
@@ -449,6 +464,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max-tokens", type=int, default=512)
+    parser.add_argument(
+        "--allow-thinking",
+        action="store_true",
+        help="Keep reasoning/thinking mode enabled (requires --max-tokens >= 512)",
+    )
     args = parser.parse_args(argv)
     return asyncio.run(_run_cli(args))
 

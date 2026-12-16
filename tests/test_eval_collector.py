@@ -292,3 +292,14 @@ def test_collector_records_rate_limit_exhaustion_and_unknown_usage_honestly(
         assert by_pid["mock"].simulated_cost_usd is None
 
     asyncio.run(_run())
+
+
+def test_generation_params_enforces_thinking_token_floor() -> None:
+    """Keeping thinking enabled requires max_tokens >= 512; disabling thinking sets hint."""
+    with pytest.raises(ValueError, match="max_tokens must be >= 512"):
+        GenerationParams(disable_thinking=False, max_tokens=128)
+
+    ok_thinking = GenerationParams(disable_thinking=False, max_tokens=512)
+    assert ok_thinking.disable_thinking is False
+    ok_disabled = GenerationParams(disable_thinking=True, max_tokens=128)
+    assert ok_disabled.disable_thinking is True

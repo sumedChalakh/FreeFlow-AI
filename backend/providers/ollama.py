@@ -291,6 +291,8 @@ class OllamaAdapter(ProviderAdapter):
             "messages": messages_payload,
             "stream": stream,
         }
+        if request.disable_thinking is True:
+            payload["think"] = False
         if options:
             payload["options"] = options
         return payload

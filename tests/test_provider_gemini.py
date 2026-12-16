@@ -685,3 +685,42 @@ async def test_gemini_stream_chat_sse():
     assert chunks[1].delta_content == "Gemini"
     assert chunks[1].finish_reason == "stop"
     assert chunks[1].usage is not None and chunks[1].usage.total_tokens == 7
+
+
+def test_gemini_counts_thoughts_tokens_in_completion_tokens() -> None:
+    """Gemini thoughtsTokenCount is added to candidatesTokenCount in normalized UsageInfo."""
+    import asyncio
+
+    payload = {
+        "candidates": [
+            {
+                "content": {"parts": [{"text": "42"}]},
+                "finishReason": "STOP",
+            }
+        ],
+        "usageMetadata": {
+            "promptTokenCount": 12,
+            "candidatesTokenCount": 4,
+            "thoughtsTokenCount": 18,
+            "totalTokenCount": 34,
+        },
+        "modelVersion": "gemini-2.5-flash",
+    }
+    transport = httpx.MockTransport(lambda _req: httpx.Response(200, json=payload))
+    adapter = GeminiAdapter(
+        api_key="AIzaSy-test",
+        http_client=httpx.AsyncClient(transport=transport),
+    )
+    resp = asyncio.run(
+        adapter.complete_chat(
+            ProviderContext(),
+            ChatCompletionRequest(
+                model="gemini-2.5-flash",
+                messages=[ChatMessage(role="user", content="6*7")],
+            ),
+        )
+    )
+    assert resp.usage is not None
+    assert resp.usage.prompt_tokens == 12
+    assert resp.usage.completion_tokens == 22
+    assert resp.usage.total_tokens == 34

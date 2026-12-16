@@ -676,7 +676,12 @@ class GeminiAdapter(ProviderAdapter):
         raw_usage = data.get("usageMetadata")
         if isinstance(raw_usage, dict):
             prompt_tokens = raw_usage.get("promptTokenCount")
-            completion_tokens = raw_usage.get("candidatesTokenCount")
+            candidates_tokens = raw_usage.get("candidatesTokenCount")
+            thoughts_tokens = raw_usage.get("thoughtsTokenCount")
+            if isinstance(candidates_tokens, int) and isinstance(thoughts_tokens, int):
+                completion_tokens: int | None = candidates_tokens + thoughts_tokens
+            else:
+                completion_tokens = candidates_tokens
             total_tokens = raw_usage.get("totalTokenCount")
             usage = UsageInfo(
                 prompt_tokens=prompt_tokens,

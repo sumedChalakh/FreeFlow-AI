@@ -1,6 +1,6 @@
 # Evaluation protocol
 
-**Last updated:** 2026-12-16T19:23:00+05:30  
+**Last updated:** 2026-12-16T19:42:00+05:30  
 **Status:** Active governance protocol for Phases 13–15. Must be read before preparing datasets, running collectors, or computing router evaluation metrics.
 
 ---
@@ -60,17 +60,32 @@ Task families are restricted to automatically checkable domains with determinist
 
 ## 5. Prompt-set sizing (`P13-T3`)
 
-- **Target:** `3,000–5,000` prompts across the five task families, sized strictly within verified free-tier daily and per-minute quotas of the owner's configured hosted providers (`gemini` and `groq`, plus optional `openrouter`).
-- **Current status:** `P13-T3` full sizing is **blocked** on local `.env` API keys and live quota verification (`scripts/smoke_hosted.py`). Offline infrastructure (`P13-T1`, `P13-T2`, `P13-T4`, `P13-T5`) uses verified benchmark metadata/sample fixtures without consuming hosted quotas.
+- **Rule:** Do **not** assume a fixed `3,000–5,000` count in advance. Once the owner confirms `uv run python -m scripts.smoke_hosted` passes with real `.env` keys, inspect the verified free-tier daily and per-minute quotas, propose a concrete prompt-set size derived from those quotas, and wait for written owner approval before running any hosted collection.
+- **Current status:** `P13-T3` sizing and hosted collection remain **blocked** pending owner `.env` keys and quota inspection. Offline infrastructure (`P13-T1`, `P13-T2`, `P13-T4`, `P13-T5`) uses verified benchmark metadata and deterministic offline seed/synthetic fixtures without consuming hosted quotas.
 
 ---
 
-## 6. Collector protocol (`P13-T4`)
+## 6. Collector protocol (`P13-T4`), thinking-mode policy, and code sandbox
 
 1. **Live model discovery:** The collector queries each active provider adapter's `list_models()` (via `ProviderRegistry` / `ModelCatalog`) to discover available model IDs at runtime. It **never** reads model IDs from `config/prices.json`. Optional `--models` allowlists validate requested deployments against live discovery and fail explicitly if unavailable.
-2. **Resumability & cache key:** Results persist incrementally (JSONL/SQLite) keyed by `SHA-256(prompt_id, prompt_hash, composite_model_id, generation_params_json)`. Restarting an interrupted run skips already-completed successful keys.
-3. **Failure honesty:** Rate-limit (`429`), timeout, auth, or malformed responses record `raw_answer = null`, exact `error_category`, sanitized `error_message`, `latency_ms`, and `null` tokens rather than dropping rows.
-4. **Provenance:** Each collected record stores `provider_id`, exact discovered `model_id`, `composite_id`, `collected_at` (ISO 8601), `request_params`, and `git_commit`.
+2. **Equal settings & thinking-mode policy (`Qwen3.5-0.8B` and model comparisons):**
+   - Every model compared on a split **must** share identical `GenerationParams` (`temperature=0.0`, same `max_tokens`, same `disable_thinking` policy), enforced by [`eval/collector.py`](../eval/collector.py) and included verbatim in the cache key.
+   - **Thinking-mode rule:** Disable thinking where supported (`disable_thinking=True`, which sends `"think": false` in [`OllamaAdapter`](../backend/providers/ollama.py) — verified on `ollama 0.40.22` with `qwen3.5:0.8b`). When a compared model/provider does not support disabling thinking (or `--allow-thinking` is used across the comparison), enforce **`max_tokens >= 512`** (`GenerationParams` rejects `< 512`) and count all reasoning/thinking tokens inside `output_tokens` (`eval_count` on Ollama; `candidatesTokenCount + thoughtsTokenCount` on Gemini) for both latency and simulated cost.
+3. **Hardened code-verifier sandbox:**
+   - Generated code for MBPP and all scaled evaluations runs inside a hardened Docker container (`--network none`, `--read-only`, `--tmpfs /tmp:rw,noexec,nosuid,size=16m`, `--cpus 0.5`, `--memory 128m`, `--pids-limit 64`, `--security-opt no-new-privileges`, `python -I -`, hard timeout) without falling back silently to the host interpreter. Host `python -I` subprocess execution is restricted strictly to the tiny 5-item MIT offline seed (`freeflow-offline-seed`).
+4. **Manual quality-check gate for synthetic extraction (`freeflow-extraction-v1`):**
+   - Before scaling synthetic extraction, generate and inspect a 20-item review sample ([`DATA_CARDS/extraction_review_sample_20.md`](DATA_CARDS/extraction_review_sample_20.md)) and obtain owner confirmation that schemas, phrasing diversity, and labels are realistic and unambiguous.
+5. **Resumability & failure honesty:** Results persist incrementally (JSONL) keyed by `SHA-256(prompt_hash, composite_id, generation_params_json)`. Rate-limit (`429`), timeout, auth, or malformed responses record `raw_answer = null`, `error_category`, sanitized `error_message`, `latency_ms`, and `null` tokens rather than dropping rows.
+
+---
+
+## 7. Contamination & benchmark validity note
+
+Public benchmarks selected for Phase 13 (`openai/gsm8k`, `google-research-datasets/mbpp`, `PolyAI/banking77`, `google/IFEval`) were published well before 2025/2026 foundation-model training cutoffs and may exist in model pretraining corpora. Accordingly:
+
+- Measured accuracy on these public splits reflects **relative small-vs.-large performance under identical gateway conditions**, not proof of unseen generalization.
+- The synthetic extraction family (`freeflow-extraction-v1`) uses freshly generated, non-public templates as an uncontaminated control slice alongside the public benchmarks.
+- Any headline claim must describe the evaluated splits and models accurately without overclaiming zero-contamination generalization.
 
 ---
 
