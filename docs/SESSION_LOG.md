@@ -1,8 +1,23 @@
 # Session log
 
-**Last updated:** 2026-12-16T19:46:52+05:30  
+**Last updated:** 2026-12-16T19:54:33+05:30  
 
 Append-only. Correct factual errors with a new dated note, do not silently rewrite history.
+
+---
+
+## 2026-12-16T19:54:33+05:30 — Harder Extraction Variants, Thinking-Mode Recording & Unknown `FREEFLOW_*` Warning
+
+- **Start:** 2026-12-16T19:50:43+05:30
+- **End:** 2026-12-16T19:54:33+05:30
+- **Objective:** Upgrade extraction items with harder distractor/conflict/null/mixed-unit variants, record per-model `thinking_mode_setting` and document non-disableable models, warn on unknown `FREEFLOW_*` env names (names only), and add commented Gemini/Groq/OpenRouter vars to `.env.example`.
+- **Changes:**
+  - `eval/extraction_gen.py`, `eval/verifiers.py`, `docs/DATA_CARDS/extraction_review_sample_20.md`, `tests/test_eval_verifiers.py`, `tests/test_extraction_gen.py` (`7034c8c`): Harder extraction variants + strict `null`/unexpected-key verifier checks.
+  - `eval/collector.py`, `docs/EVALUATION_PROTOCOL.md`, `tests/test_eval_collector.py`: Added `resolve_thinking_mode_setting` and `thinking_mode_setting` on `CollectedSample`.
+  - `backend/config.py`, `backend/main.py`, `.env.example`, `tests/test_packaging_and_config.py`: Added `warn_unknown_freeflow_env_vars` (logs variable names only, never values) and commented provider vars in `.env.example`.
+  - Updated `docs/DATA_CARDS/structured_extraction_v1.md`, `docs/PROJECT_STATUS.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+- **Gate Output:** `uv run pytest -q` (437 passed), `uv run ruff check .` (clean), `uv run ruff format --check .` (221 files formatted), `uv run mypy backend scripts eval` (55 source files clean).
+- **Next Action:** Owner reviews updated 20-item extraction sample (`docs/DATA_CARDS/extraction_review_sample_20.md`) and reports `uv run python -m scripts.smoke_hosted` result lines; then read actual quotas, propose `P13-T3` prompt-set size, and wait for approval.
 
 ---
 

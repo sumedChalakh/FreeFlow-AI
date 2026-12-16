@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.api import register_error_handlers, v1_router
 from backend.api.deps import verify_token
 from backend.catalog.service import default_catalog
-from backend.config import settings
+from backend.config import settings, warn_unknown_freeflow_env_vars
 from backend.dashboard import dashboard_router
 from backend.dashboard.routes import STATIC_DIR
 from backend.db import (
@@ -32,6 +32,7 @@ __all__ = ["app", "settings", "verify_token"]
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage application startup, database initialization, catalog restoration, and shutdown."""
+    warn_unknown_freeflow_env_vars()
     # 1. Initialize SQLite DatabaseManager (explicit on startup, not in constructor)
     db_mgr = DatabaseManager(db_path=settings.db_path)
     db_mgr.initialize()

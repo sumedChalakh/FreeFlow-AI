@@ -116,3 +116,28 @@ def test_settings_ignores_extra_provider_keys_in_dotenv(tmp_path: Path):
     )
     loaded = Settings(_env_file=env_file)
     assert loaded.api_port == 9100
+
+
+def test_warn_unknown_freeflow_env_vars_logs_names_only_never_values(
+    tmp_path: Path, caplog
+) -> None:
+    """Startup warning logs unknown FREEFLOW_* variable names only, never secret values."""
+    from backend.config import warn_unknown_freeflow_env_vars
+
+    secret_val = "super-secret-should-never-appear-in-logs"
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        f"FREEFLOW_API_PORT=8000\nFREEFLOW_TYPO_SETTING={secret_val}\nOTHER_VAR=ignored\n",
+        encoding="utf-8",
+    )
+    unknown = warn_unknown_freeflow_env_vars(
+        env={"FREEFLOW_ANOTHER_UNKNOWN": "val-also-hidden"},
+        env_file=env_file,
+    )
+    assert unknown == ["FREEFLOW_ANOTHER_UNKNOWN", "FREEFLOW_TYPO_SETTING"]
+    log_text = caplog.text
+    assert "FREEFLOW_ANOTHER_UNKNOWN" in log_text
+    assert "FREEFLOW_TYPO_SETTING" in log_text
+    assert "OTHER_VAR" not in log_text
+    assert secret_val not in log_text
+    assert "val-also-hidden" not in log_text

@@ -2,9 +2,9 @@
 
 > **How to resume:** Pre-scaling Phase 13 safeguards complete | Last completed: Docker code sandbox + thinking-mode policy + contamination note + 20 extraction review items | Next task: Owner runs `smoke_hosted` & reviews 20 extraction items -> read real quotas & propose `P13-T3` size for approval | Blockers: `P13-T3` quota sizing & hosted collection await `smoke_hosted` + owner approval; `ADR-0002` awaits written approval before Phase 18.
 
-**Last updated:** 2026-12-16T19:46:52+05:30  
-**Current milestone:** Offline Phase 13 approved and pre-scaling safeguards implemented with 434 passing hermetic tests across 55 source files; awaiting `smoke_hosted` confirmation and owner review of the 20 extraction items before proposing `P13-T3` sizing.  
-**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:46:52+05:30`
+**Last updated:** 2026-12-16T19:54:33+05:30  
+**Current milestone:** Offline Phase 13 approved and pre-scaling hardening completed with 437 passing hermetic tests across 55 source files; awaiting `smoke_hosted` pass report and owner review of the harder 20 extraction items before reading real quotas and proposing `P13-T3` sizing.  
+**Latest session log:** [`SESSION_LOG.md`](SESSION_LOG.md) entry `2026-12-16T19:54:33+05:30`
 
 ---
 
@@ -15,7 +15,7 @@
 | Product name | FreeFlow AI (approved `2026-12-16`, `OQ-009`; keep package identifiers unchanged) |
 | Application code | Backend API (`backend/api/`, `backend/management/`, `backend/dashboard/`, `backend/main.py`), Routing (`backend/routing/`), Catalog (`backend/catalog/`), Persistence (`backend/db/`), Providers & Factory (`backend/providers/`) |
 | Git | Initialized, branch `main`, remote `origin` configured |
-| Tests | 434 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (221 files), `mypy backend scripts eval` clean (55 source files) |
+| Tests | 437 passed (`pytest`); `ruff check .` clean, `ruff format --check .` clean (221 files), `mypy backend scripts eval` clean (55 source files) |
 | License | MIT (`LICENSE`, owner-approved `2026-12-16`, `OQ-001`) |
 | Blockers | `ADR-0002` awaiting written approval before Phase 18 (no Phase 11 blockers) |
 
@@ -188,7 +188,10 @@
   - Missing credentials safety: unconfigured providers receive `MissingAuth`, preventing unauthorized network calls and automatically excluding them from profile routing candidate selection, while accurately reporting `has_credentials=False` in the Management API without leaking secrets.
   - Zero database schema migrations; zero credentials stored in SQLite or logs.
 - **Tests:** 383 tests across 25 test modules (API v1, management API, dashboard shell/providers/catalog/profiles/diagnostics, persistence, health, auth, logging/redaction, mock provider, ollama adapter, model catalog, routing engine, reliability and security audit, packaging and config, provider auth strategies, OpenAI-compatible base adapter, OpenAI, Groq, Mistral, Anthropic, Gemini, DeepSeek, OpenRouter, Together AI, Perplexity, provider factory). All pass deterministically without external network calls.
-- **Pre-Scaling Phase 13 Safeguards (`d75c7fe`, `b41946e` + extraction review gate):**
+- **Harder Extraction Variants, Per-Model Thinking Setting & Config Warning (`7034c8c` + config/collector hardening):**
+  - Upgraded `eval/extraction_gen.py` and `docs/DATA_CARDS/extraction_review_sample_20.md` with five harder variants (`two_entities_distractor`, `conflicting_numbers`, `missing_null`, `messy_mixed_units`, `varied_clean`), tightened `verify_extraction` (`null` equality + unexpected-key rejection), and added verifier tests for every new case (`tests/test_eval_verifiers.py`).
+  - Added per-model `thinking_mode_setting` recording (`resolve_thinking_mode_setting`) to `CollectedSample` in `eval/collector.py` and documented models/adapters where thinking cannot be disabled (`gemini-2.5-*`, reasoning-only architectures) in `docs/EVALUATION_PROTOCOL.md`.
+  - Added `warn_unknown_freeflow_env_vars` (logs unknown `FREEFLOW_*` variable names only at startup, never values) in `backend/config.py` + `backend/main.py`, and added commented Gemini/Groq/OpenRouter placeholders to `.env.example`.
   - Enforced hardened Docker execution (`--network none`, `--read-only`, `--tmpfs /tmp:rw,noexec,nosuid,size=16m`, `--cpus 0.5`, `--memory 128m`, `--pids-limit 64`, `--security-opt no-new-privileges`, `python -I -`, hard timeout; no host fallback) in `eval/verifiers.py` for non-seed code items, keeping host `python -I` restricted strictly to the 5-item MIT offline seed.
   - Added `ChatCompletionRequest.disable_thinking`, `"think": false` support in `OllamaAdapter` (verified live on `ollama 0.40.22` with `qwen3.5:0.8b`), Gemini `thoughtsTokenCount` accounting in `GeminiAdapter`, `max_tokens >= 512` thinking floor + shared `GenerationParams` parity in `eval/collector.py`, contamination note in `docs/EVALUATION_PROTOCOL.md`, and `extra="ignore"` on `Settings` (`backend/config.py`) so non-`FREEFLOW_` provider keys in `.env` do not break startup.
   - Built `eval/extraction_gen.py` and generated `docs/DATA_CARDS/extraction_review_sample_20.md` (20 non-PII extraction items across 5 schemas) for owner manual review before scaling; updated `P13-T3` rules so sizing is proposed from real verified quotas rather than assumed.
@@ -236,11 +239,11 @@
 
 ## Latest test status
 
-**Run on 2026-12-16T19:46:52+05:30 (Phase 13 Pre-Scaling Safeguards):**
+**Run on 2026-12-16T19:54:33+05:30 (Harder Extraction + Thinking Recording + Unknown `FREEFLOW_*` Warning):**
 
 | Tool | Command | Result |
 |---|---|---|
-| pytest | `uv run pytest -q` | 434 passed (exit 0) |
+| pytest | `uv run pytest -q` | 437 passed (exit 0) |
 | ruff lint | `uv run ruff check .` | All checks passed (exit 0) |
 | ruff format | `uv run ruff format --check .` | 221 files already formatted (exit 0) |
 | mypy | `uv run mypy backend scripts eval` | Success: no issues found in 55 source files (exit 0) |

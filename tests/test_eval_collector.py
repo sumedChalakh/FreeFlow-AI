@@ -303,3 +303,29 @@ def test_generation_params_enforces_thinking_token_floor() -> None:
     assert ok_thinking.disable_thinking is False
     ok_disabled = GenerationParams(disable_thinking=True, max_tokens=128)
     assert ok_disabled.disable_thinking is True
+
+
+def test_collector_records_per_model_thinking_mode_setting(tmp_path: Path) -> None:
+    """Each collected sample persists the actual thinking_mode_setting used per model."""
+    from eval.collector import resolve_thinking_mode_setting
+
+    assert (
+        resolve_thinking_mode_setting("ollama", "qwen3.5:0.8b", disable_thinking=True) == "disabled"
+    )
+    assert (
+        resolve_thinking_mode_setting("ollama", "qwen3.5:0.8b", disable_thinking=False) == "enabled"
+    )
+    assert (
+        resolve_thinking_mode_setting("gemini", "gemini-2.5-flash", disable_thinking=True)
+        == "cannot_disable_adapter_omits_toggle"
+    )
+    assert (
+        resolve_thinking_mode_setting(
+            "openrouter", "deepseek/deepseek-r1:free", disable_thinking=True
+        )
+        == "cannot_disable_model_architecture"
+    )
+    assert (
+        resolve_thinking_mode_setting("groq", "llama-3.1-8b-instant", disable_thinking=True)
+        == "not_applicable"
+    )

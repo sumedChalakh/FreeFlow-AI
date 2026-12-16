@@ -1,8 +1,24 @@
 # Changelog
 
-**Last updated:** 2026-12-16T19:46:52+05:30  
+**Last updated:** 2026-12-16T19:54:33+05:30  
 
 Timestamped significant changes. Do not paste full diffs. Use real Asia/Kolkata times.
+
+---
+
+## 2026-12-16T19:54:33+05:30 — Harder Extraction Variants, Thinking-Mode Recording & Unknown `FREEFLOW_*` Startup Warning
+
+**Summary:** Upgraded `freeflow-extraction-v1` with harder variants (`two_entities_distractor`, `conflicting_numbers`, `missing_null`, `messy_mixed_units`, and `varied_clean`) + strict `null`/unexpected-key verifier tests, added per-model `thinking_mode_setting` recording to `CollectedSample` (documenting models where thinking cannot be disabled), added a startup warning for unknown `FREEFLOW_*` variable names (names only, never values), and documented exact provider env vars in `.env.example`.
+
+**Changed areas / files:**
+- Modified `eval/extraction_gen.py`, `eval/verifiers.py`, `docs/DATA_CARDS/structured_extraction_v1.md`, `docs/DATA_CARDS/extraction_review_sample_20.md`, `tests/test_eval_verifiers.py`, `tests/test_extraction_gen.py`: Added harder distractor/conflict/null/mixed-unit variants and verifier tests (`7034c8c`).
+- Modified `eval/collector.py`, `docs/EVALUATION_PROTOCOL.md`, `tests/test_eval_collector.py`: Added `resolve_thinking_mode_setting()` and `thinking_mode_setting` field on `CollectedSample`, plus documented per-model non-disableable cases.
+- Modified `backend/config.py`, `backend/main.py`, `.env.example`, `tests/test_packaging_and_config.py`: Added `KNOWN_FREEFLOW_ENV_VARS`, `find_unknown_freeflow_env_vars`, `warn_unknown_freeflow_env_vars` (names only), and commented placeholders for Gemini/Groq/OpenRouter.
+- Updated `docs/PROJECT_STATUS.md`, `docs/RESUME_FACTS.md`, `docs/CHANGELOG.md`, `docs/SESSION_LOG.md`.
+
+**User-visible impact:** Startup logs warn about mistyped `FREEFLOW_*` names without exposing values, `.env.example` shows all Gemini/Groq/OpenRouter env vars, and the 20-item extraction sample now exercises realistic distractors, conflicts, nulls, and unit conversions.
+
+**Technical impact:** Eliminates false-positive extraction passes on extra keys/type coercions and preserves per-model thinking transparency in collected JSONL artifacts.
 
 ---
 

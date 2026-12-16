@@ -84,6 +84,7 @@ class CollectedSample(BaseModel):
     provider_id: str
     model_id: str
     is_local: bool
+    thinking_mode_setting: str
     request_params: dict[str, Any]
     collected_at: str
     git_commit: str | None = None
@@ -99,6 +100,20 @@ class CollectedSample(BaseModel):
     verifier_passed: bool = False
     verifier_score: float = 0.0
     verifier_reason: str = ""
+
+
+def resolve_thinking_mode_setting(
+    provider_id: str, model_id: str, *, disable_thinking: bool
+) -> str:
+    """Record the actual thinking-mode setting applied for (provider, model)."""
+    lower_id = model_id.lower()
+    if provider_id == "ollama":
+        return "disabled" if disable_thinking else "enabled"
+    if provider_id == "gemini" and ("2.5" in lower_id or "thinking" in lower_id or "3" in lower_id):
+        return "cannot_disable_adapter_omits_toggle"
+    if any(tok in lower_id for tok in ("reasoner", "-r1", "thinking", "o1", "o3")):
+        return "cannot_disable_model_architecture"
+    return "not_applicable"
 
 
 def make_cache_key(
@@ -251,6 +266,11 @@ async def collect_split(
                 if prev is not None and (prev.success or not retry_failed):
                     continue
 
+                thinking_setting = resolve_thinking_mode_setting(
+                    target.provider_id,
+                    target.model_id,
+                    disable_thinking=active_params.disable_thinking,
+                )
                 adapter = registry.get(target.provider_id)
                 ctx = catalog.get_provider_context(target.provider_id)
                 if adapter is None or ctx is None:
@@ -264,6 +284,7 @@ async def collect_split(
                         provider_id=target.provider_id,
                         model_id=target.model_id,
                         is_local=target.is_local,
+                        thinking_mode_setting=thinking_setting,
                         request_params=active_params.model_dump(mode="json", exclude_none=True),
                         collected_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                         git_commit=commit_sha,
@@ -319,6 +340,7 @@ async def collect_split(
                             provider_id=target.provider_id,
                             model_id=target.model_id,
                             is_local=target.is_local,
+                            thinking_mode_setting=thinking_setting,
                             request_params=active_params.model_dump(mode="json", exclude_none=True),
                             collected_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                             git_commit=commit_sha,
@@ -351,6 +373,7 @@ async def collect_split(
                             provider_id=target.provider_id,
                             model_id=target.model_id,
                             is_local=target.is_local,
+                            thinking_mode_setting=thinking_setting,
                             request_params=active_params.model_dump(mode="json", exclude_none=True),
                             collected_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                             git_commit=commit_sha,
@@ -376,6 +399,7 @@ async def collect_split(
                             provider_id=target.provider_id,
                             model_id=target.model_id,
                             is_local=target.is_local,
+                            thinking_mode_setting=thinking_setting,
                             request_params=active_params.model_dump(mode="json", exclude_none=True),
                             collected_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                             git_commit=commit_sha,
